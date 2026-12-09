@@ -269,7 +269,7 @@ async function telaCarteira() {
       <div class="filtros">${chip("todas", "Todos")}${chip("verm", "Trilha vermelha", "atr")}${chip("atr", "Com tarefa atrasada", "atr")}${chip("bloq", "Com bloqueio", "risco")}${chip("mand", "Mandato com alerta", "risco")}${chip("cert", "Certificação a vencer", "risco")}</div>
       <div class="card" style="padding:4px 8px">${tabela(
         [["Cliente"], ["Situação"], ["Tarefas", "n"], ["Mandato", "hm"], ["WhatsApp 30d", "n hm"]].concat(verFin ? [["Honorário", "n hm"], ["Horas", "hm"]] : []),
-        l.map((x) => `<tr data-ent="${x.id}"><td class="cl-c"><b>${esc(x.sigla)}</b><small>${esc(x.razao_social || "")}</small></td>
+        l.map((x) => `<tr data-ent="${x.id}"><td class="cl-c"><b>${esc(x.sigla)}</b>${x.sai_em ? ` <span class="pill atr" title="Saída confirmada">Sai após ${mesAno(x.sai_em)}</span>` : ""}<small>${esc(x.razao_social || "")}</small></td>
           <td class="si-c">${x.semaforo ? pillSem(x.semaforo) : '<span class="pill neu">Sem trilha</span>'}${x.bloqueios ? ` <span class="pill risco">${plural(x.bloqueios, "bloqueio", "bloqueios")}</span>` : ""}${x.proximo_passo ? `<small>${esc(humano(x.proximo_passo))}</small>` : ""}</td>
           <td class="n">${x.abertas}${x.atr ? ` <span class="pill atr">${x.atr} atras.</span>` : ""}</td>
           <td class="hm">${x.mandato ? pillSem(x.mandato) : '<span style="color:var(--ink3)">—</span>'}</td><td class="n hm">${x.tickets_30d || '<span style="color:var(--ink3)">0</span>'}</td>
@@ -416,6 +416,7 @@ async function telaCaptacao() {
 }
 // ---------------------------------------------------------------- COMERCIAL
 const ETAPAS = ["proposta_enviada", "aprovada", "minuta", "assinatura", "contrato", "perdido"];
+const mesAno = (iso) => { if (!iso) return "—"; const [y, m] = String(iso).slice(0, 7).split("-"); return ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"][+m - 1] + "/" + y.slice(2); };
 async function telaComercial() {
   cabecalho("Comercial", "Propostas e contratos (espelho do funil)");
   carregandoView();
@@ -431,6 +432,14 @@ async function telaComercial() {
       ${kpiM("Valor em aberto (ano)", brl(t.valor_em_aberto_ano), `${t.sem_valor ?? 0} sem valor confirmado`, "risco")}
       ${kpiM("Contratado (ano)", brl(t.valor_contratado_ano), `${t.contratos ?? 0} contratos`, "ok")}
     </div>
+    ${(() => { const mv = d.movimento || []; if (!mv.length) return "";
+      const en = mv.filter((x) => x.tipo === "entra"), sa = mv.filter((x) => x.tipo === "sai");
+      const sEn = en.reduce((a, x) => a + (+x.mensal || 0), 0), sSa = sa.reduce((a, x) => a + (+x.mensal || 0), 0), liq = sEn - sSa;
+      const li = (x, sinal) => `<tr ${x.tipo === "entra" ? "" : 'title="' + esc(x.nota || "") + '"'} style="cursor:default"><td class="forte">${esc(x.nome)}<div style="font-size:11.5px;color:var(--ink3);font-weight:500">${x.tipo === "entra" ? "Assinado em " + dm(x.data) : "Último mês " + mesAno(x.data)}</div></td><td class="n" style="color:${sinal > 0 ? "var(--ok-ink)" : "var(--atr-ink, var(--ink))"}">${sinal > 0 ? "+" : "−"} ${brl(x.mensal)}</td></tr>`;
+      return `<section class="card" style="margin-bottom:16px"><div class="sec-h"><div><h2>Carteira: quem entra e quem sai</h2><p>Contratos assinados nos últimos 90 dias e saídas confirmadas. Recorrente mensal.</p></div>
+        <div style="text-align:right"><div style="font-size:12px;color:var(--ink3)">Saldo mensal</div><b style="font-size:20px;color:${liq >= 0 ? "var(--ok-ink)" : "var(--atr-ink, var(--ink))"}">${liq >= 0 ? "+" : "−"} ${brl(Math.abs(liq))}</b></div></div>
+        <div class="grade b"><div><h4 style="margin:0 0 6px">Entram · ${brl(sEn)}</h4>${tabela([["Cliente"], ["Mensal", "n"]], en.map((x) => li(x, 1)), "Nenhum contrato novo.")}</div>
+        <div><h4 style="margin:0 0 6px">Saem · ${brl(sSa)}</h4>${tabela([["Cliente"], ["Mensal", "n"]], sa.map((x) => li(x, -1)), "Nenhuma saída.")}</div></div></section>`; })()}
     <div class="grade b">
       <section class="card"><div class="sec-h"><div><h2>Negócios</h2><p>Mais recentes primeiro.</p></div></div>${tabela([["Negócio"], ["Etapa"], ["Proposta", "n"], ["Mensal", "n"], ["Anual", "n hm"]],
         l.map((x) => `<tr ${x.entidade_id ? `data-ent="${x.entidade_id}"` : 'style="cursor:default"'}><td class="forte">${esc(x.deal)}<div style="font-size:11.5px;color:var(--ink3);font-weight:500">${esc(rotulo(x.origem))}</div></td><td>${pillSem(x.perdido_em ? "vencido" : x.contrato_em ? "ok" : x.aprovada_em ? "atencao" : "neu", rotulo(x.etapa))}</td><td class="n">${x.proposta_em ? dm(x.proposta_em) : "—"}</td><td class="n">${brl(x.valor_mensal)}</td><td class="n hm">${brl(x.valor_anual)}</td></tr>`))}</section>
