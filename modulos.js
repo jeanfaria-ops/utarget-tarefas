@@ -220,7 +220,13 @@ async function telaInicio() {
       pulso("margem", cr.length, `grupos econômicos no prejuízo`, cr.length ? "atr" : "");
       cr.forEach((x) => itens.push({ sev: 0, mod: "Margem", tit: `${x.grupo} dá prejuízo de ${brl(-x.resultado)} por mês`, ctx: `margem ${n1(x.margem_pct)}% · mais pesa: ${x.deptos?.[0]?.departamento || "—"}${x.cnpjs > 1 ? " · " + x.cnpjs + " CNPJs" : ""}`, acao: () => irPara("margem") })); },
   };
-  await Promise.all((temMod("tarefas") ? [{ codigo: "gclick" }] : []).concat(outros).map((x) => (fontes[x.codigo] ? fontes[x.codigo]().catch((e) => pulso(x.codigo, "!", e.message, "atr")) : null)));
+  // Rotinas automáticas (coletores, backups, integrações): só a gestão (módulo Acessos) vê. Fonte: utarget-dados, v_saude.
+  const rotinas = async () => { const d = await rpcMod("app_saude_rotinas");
+    const ROT = { falha: "falhou", parada: "está parada", atencao: "pede atenção" };
+    d.forEach((r) => itens.push({ sev: r.problema === "falha" ? 1 : 2, mod: "Rotinas", tit: `Rotina ${r.nome} ${ROT[r.problema] || "com problema"}`,
+      ctx: `${r.ultima ? "última execução " + dmy(String(r.ultima).slice(0, 10)) : "nunca executou"} · ${String(r.resultado || "").slice(0, 90)}`, acao: () => irPara("acessos") })); };
+  await Promise.all((temMod("tarefas") ? [{ codigo: "gclick" }] : []).concat(outros).map((x) => (fontes[x.codigo] ? fontes[x.codigo]().catch((e) => pulso(x.codigo, "!", e.message, "atr")) : null))
+    .concat(temMod("acessos") ? [rotinas().catch(() => null)] : []));
   if (st.view !== "inicio") return;
   // Lei de Miller/Hick: itens iguais viram um só (ex.: 6 mandatos vencidos), com os clientes no contexto
   const MODV = { "Legalização": "legalizacao", "Atendimento": "atendimento", "Carteira": "carteira", "Margem": "margem" };
