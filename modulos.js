@@ -281,6 +281,7 @@ async function telaCarteira() {
     $$("[data-fc]").forEach((b) => (b.onclick = () => { f.chip = b.dataset.fc; pinta(); }));
     $$("[data-seg=cseg]").forEach((b) => (b.onclick = () => { f.seg = b.dataset.k; f.chip = "todas"; pinta(); }));
     ligaIr($("#view"));
+    abasGestao("carteira", ["Situação", "Resultado por cliente"]); // só diretoria (gestao.js)
   };
   pinta();
 }
@@ -1475,5 +1476,3 @@ Object.assign(MODS, {
   equipe: telaEquipe, fechamento: telaFechamento,
 });
 
-iniciar();
-if ("serviceWorker" in navigator && !window.__mockSb) navigator.serviceWorker.register("sw.js").catch(() => {});

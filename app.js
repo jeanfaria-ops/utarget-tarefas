@@ -110,7 +110,7 @@ function telaLogin(msg = "") {
     const email = $("#email").value.trim();
     if (!email) return $("#email").focus();
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: volta, shouldCreateUser: true } });
-    $("#msg").textContent = error ? "Não foi possível enviar: " + error.message : "Link enviado. Abra o e-mail neste mesmo aparelho.";
+    $("#msg").textContent = error ? (/saving new user|database error|not allowed/i.test(error.message) ? "Este e-mail não está cadastrado no Cockpit. Fale com a Utarget: WhatsApp (11) 2642-8636." : "Não foi possível enviar: " + error.message) : "Link enviado. Abra o e-mail neste mesmo aparelho.";
   };
 }
 
