@@ -1,5 +1,5 @@
 // Cockpit Utarget — Painel do colaborador (espelho do G-Click, com o que cada pessoa faz hoje).
-// RPCs: app_tar_ficha, app_tar_painel, app_tar_fin, app_tar_estado, app_pops, app_pop. Quem vê quem é decidido no banco (esquema equipe).
+// RPCs: app_car_lista (carreira.js), app_tar_ficha, app_tar_painel, app_tar_fin, app_tar_estado, app_pops, app_pop. Quem vê quem é decidido no banco (esquema equipe).
 // Nenhum nome, cliente ou regra de pessoa fica neste arquivo: tudo vem da ficha. A baixa oficial continua no G-Click.
 const GCLICK = "https://app.gclick.com.br";
 const lcCampo = (id, rot, tipo = "text", v = "", ex = "") => `<label class="pt-c"><span>${rot}</span><input class="inp" id="${id}" type="${tipo}" value="${esc(v)}" ${ex}></label>`;
@@ -41,15 +41,15 @@ function taTrava(k, nome, re) {
 
 async function telaTarefas() {
   cabecalho("Painel do colaborador", "O que importa hoje"); carregandoView();
-  try { EQ = await rpcMod("app_tar_ficha"); } catch (e) { return erroView(e); }
+  try { [EQ] = await Promise.all([rpcMod("app_tar_ficha"), caCarrega().catch(() => (CA = {}))]); } catch (e) { return erroView(e); }
   if (st.view !== "minhas") return; if (!EQ.eu) return void ($("#view").innerHTML = '<div class="vazio-g">O seu painel ainda não foi configurado. Fale com a diretoria.</div>');
   if (!TA.pops) try { TA.pops = temMod("pops") ? await rpcMod("app_pops") : []; } catch { TA.pops = []; }
   const lid = EQ.ve.length > 0; if (!lid) cabecalho("Meu painel", "O que importa hoje"); TA.g ||= lid && !eqF(EQ.eu) ? "equipe" : EQ.eu;
   if (lid && TA.g === "equipe") return pcEquipe();
   let d; try { d = await rpcMod("app_tar_painel", { p_quem: TA.g }); } catch (e) { return erroView(e); }
   if (st.view !== "minhas" || d.quem !== TA.g) return; pcPrepara(d); TA.d = d; TA.est = { ...(d.est || {}) };
-  if (!eqF(d.quem)) TA.aba = "lista"; else if (!TA.aba || (TA.aba === "quadro" && eqT() !== "fin")) TA.aba = "dia";
-  const abas = [eqF(d.quem) && ["dia", "Meu dia"], eqT() === "fin" && ["quadro", "Quadro"], ["lista", "Todas as tarefas"]].filter(Boolean);
+  if (!eqF(d.quem)) TA.aba = "lista"; else if (!TA.aba || (TA.aba === "quadro" && eqT() !== "fin") || (TA.aba === "carreira" && !crC(d.quem))) TA.aba = "dia";
+  const abas = [eqF(d.quem) && ["dia", "Meu dia"], eqT() === "fin" && ["quadro", "Quadro"], crC(d.quem) && ["carreira", crDono() ? "Minha carreira" : "Carreira"], ["lista", "Todas as tarefas"]].filter(Boolean);
   $("#view").innerHTML = `${pcTopo()}<div class="pc-abas" role="tablist">${abas.map(([k, n]) => `<button role="tab" data-ta="${k}" aria-selected="${TA.aba === k}">${n}</button>`).join("")}</div><div id="ta-c"></div>`;
   pcTopoLiga(); $$("[data-ta]").forEach((b) => (b.onclick = () => pcAba(b.dataset.ta))); taAba();
 }
@@ -57,7 +57,7 @@ function pcPrepara(d) { d.tarefas.forEach((t) => (t.nome = taNome(t.nome))); ret
 function pcAba(k) { TA.aba = k; $$("[data-ta]").forEach((x) => x.setAttribute("aria-selected", x.dataset.ta === k)); taAba(); scrollTo({ top: 0 }); }
 function pcTopo() { return EQ.ve.length ? `<nav class="pc-q" aria-label="Pessoa">${[["equipe", "Equipe"], [EQ.eu, "Eu"], ...EQ.ve.map((k) => [k, eqN(k)])].map(([k, n]) => `<button data-pq="${k}" aria-pressed="${TA.g === k}">${esc(n)}</button>`).join("")}</nav>` : ""; }
 function pcTopoLiga() { $$("[data-pq]").forEach((b) => (b.onclick = () => { TA.g = b.dataset.pq; TA.f = ""; TA.aba = ""; telaTarefas(); })); }
-function taAba() { if (TA.aba === "dia") return pcDia(); $("#ta-c").className = ""; if (TA.aba !== "quadro") return taLista(); $("#ta-c").innerHTML = '<div id="ta-k"></div>'; kbTarefas(); }
+function taAba() { if (TA.aba === "dia") return pcDia(); if (TA.aba === "carreira") return crTela(); $("#ta-c").className = ""; if (TA.aba !== "quadro") return taLista(); $("#ta-c").innerHTML = '<div id="ta-k"></div>'; kbTarefas(); }
 
 // ---------- Meu dia ----------
 function pcGrupos(l) { const g = {}; l.forEach((t) => (g[t.nome] ||= []).push(t)); return Object.entries(g).map(([n, l]) => ({ n, l: l.sort((a, b) => (a.venc || "9").localeCompare(b.venc || "9")) })).sort((a, b) => (a.l[0].venc || "9").localeCompare(b.l[0].venc || "9")); }
@@ -67,8 +67,8 @@ function pcCarteira(d) { const h = hojeISO(), v = d.titulos.filter((t) => t.natu
 function pcDia() {
   const d = TA.d, h = hojeISO(), iz = eqT() === "fin", me = pcDele(d), atr = me.filter((t) => taSit(t, h) === "atr").length, v7 = me.filter((t) => taSit(t, h) === "v7").length, nome = eqN(d.quem);
   const fr = atr ? `${plural(atr, "tarefa está atrasada", "tarefas estão atrasadas")}${v7 ? ` e ${v7 === 1 ? "1 vence" : v7 + " vencem"} nesta semana` : ""}` : v7 ? `nada atrasado, e ${v7 === 1 ? "1 tarefa vence" : v7 + " tarefas vencem"} nesta semana` : d.tarefas.some((t) => t.ab && t.sem) ? "nada com prazo perto no seu nome" : "está tudo em dia";
-  const sk = (t, id) => pcSec(t, "carregando", '<div class="sk" style="height:140px"></div>', { id }), T = pcBTarefas(d, me), D = pcBDecisao(d), M = pcBTempo(d), P = pcBPops(d), F = pcFoco(d);
-  const corpo = { fin: () => pcCol([T], [sk("Carteira de vencidos", "pc-cart"), D, M]) + sk("Contas a pagar", "pc-pag") + pcCol([P], [pcBCertDig(d)]), contabil: () => (F ? pcBCertTrav(d) : "") + pcCol([T], [pcBTravas(d), D]) + (F ? "" : pcBCertTrav(d)) + pcBCerts(d) + pcCol([P], [M]), mkt: () => pcCol([T], [pcBPosts(d), D, M]) + P }[eqT()] || (() => pcCol([T, pcBPedidos(d)], [pcBPrazos(d), D]) + pcCol([P], [M]));
+  const sk = (t, id) => pcSec(t, "carregando", '<div class="sk" style="height:140px"></div>', { id }), T = pcBTarefas(d, me), D = pcBDecisao(d), M = pcBTempo(d), P = pcBPops(d), F = pcFoco(d), K = pcBCriterios(d), R = pcBTrilha(d);
+  const corpo = { fin: () => pcCol([T], [sk("Carteira de vencidos", "pc-cart"), D, M]) + sk("Contas a pagar", "pc-pag") + pcCol([P, R], [pcBCertDig(d), K]), contabil: () => (F ? pcBCertTrav(d) : "") + pcCol([T], [pcBTravas(d), D]) + (F ? "" : pcBCertTrav(d)) + pcBCerts(d) + pcCol([P, K], [M, R]), mkt: () => pcCol([T], [pcBPosts(d), D, M]) + pcBMetas(d) + pcCol([P], [R]) }[eqT()] || (() => pcCol([T, pcBPedidos(d)], [pcBPrazos(d), D]) + pcCol([P, R], [M, K]));
   const cart = eqT() === "contabil" ? pcBCarteira(d) : "";
   $("#ta-c").className = "pc"; $("#ta-c").innerHTML = `<div class="pc-h"><span>${extenso(h)}</span><h1>${pcSauda()}, ${esc(nome)}: ${fr}</h1></div>${eqMeu() ? rcAviso() : ""}${pcBSemana(d)}${F ? "" : cart}${corpo()}${F ? cart : ""}`;
   pcLiga(); rcLigaAviso(pcDia); if (iz) rpcMod("app_tar_fin").then((f) => { if (TA.aba !== "dia" || !$("#pc-pag")) return; $("#pc-pag").outerHTML = pcBPagar(f); $("#pc-cart").outerHTML = pcBVencidos(pcCarteira(f)); pcLiga(); }).catch((e) => ["#pc-pag", "#pc-cart"].forEach((k) => $(k) && feErro($(k), e)));
@@ -185,7 +185,7 @@ async function pcEquipe() {
   if (pv.length) it.push(["Contas sem baixa", "at", pv.length, `${plural(pv.length, "conta vencida", "contas vencidas")} no Conta Azul, ${laR(laSoma(pv, "aberto"))}. Conferir com o extrato o que já foi pago.`, nm(kf), kf]);
   const l = it.filter((x) => x[2]).sort((a, b) => ["vm", "at", "az"].indexOf(a[1]) - ["vm", "at", "az"].indexOf(b[1]));
   const cd = (k) => `<article class="pc-pe"><strong>${nm(k)}</strong><span>${esc(eqF(k).cargo || "")}</span><b class="${A[k].length ? "vm" : "ok"}">${A[k].length ? plural(A[k].length, "tarefa atrasada", "tarefas atrasadas") : "Nada atrasado"}</b><span>${D[k].aprov?.a ? `Aproveitamento de ${Math.round(D[k].aprov.a * 100)}% em ${comp(D[k].mes_tempo)}` : ""}</span><button class="btn s" data-pq="${k}">Abrir painel</button></article>`;
-  $("#view").innerHTML = `${pcTopo()}<div class="pc"><div class="pc-h"><span>${extenso(h)}</span><h1>${l.length ? plural(l.length, "ponto pede", "pontos pedem") + " ação na equipe" : "Equipe em dia: nada pede ação hoje"}</h1></div>${rcAviso()}<div class="pc-ps">${ks.map(cd).join("")}</div>${pcSec("Pedem ação", "só o que saiu do combinado", `<ul class="pc-ac">${l.map((x) => `<li>${pcTag(x[0], x[1])}<div class="pc-m"><strong>${x[3]}</strong><span>${x[4]}</span></div>${x[5] ? `<button class="pc-bt" data-pq="${x[5]}">Abrir</button>` : ""}</li>`).join("")}</ul>`)}</div>`; pcTopoLiga(); rcLigaAviso(telaTarefas);
+  $("#view").innerHTML = `${pcTopo()}<div class="pc"><div class="pc-h"><span>${extenso(h)}</span><h1>${l.length ? plural(l.length, "ponto pede", "pontos pedem") + " ação na equipe" : "Equipe em dia: nada pede ação hoje"}</h1></div>${rcAviso()}<div class="pc-ps">${ks.map(cd).join("")}</div>${pcSec("Pedem ação", "só o que saiu do combinado", `<ul class="pc-ac">${l.map((x) => `<li>${pcTag(x[0], x[1])}<div class="pc-m"><strong>${x[3]}</strong><span>${x[4]}</span></div>${x[5] ? `<button class="pc-bt" data-pq="${x[5]}">Abrir</button>` : ""}</li>`).join("")}</ul>`)}${crEquipe()}</div>`; pcTopoLiga(); $$("[data-pc]").forEach((b) => (b.onclick = () => { TA.g = b.dataset.pc; TA.f = ""; TA.aba = "carreira"; telaTarefas(); })); rcLigaAviso(telaTarefas);
 }
 
 // ---------- Lista ----------
