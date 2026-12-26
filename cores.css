@@ -22,3 +22,4 @@ html .btn{border-radius:4px}
 html .pill{padding:3px 9px;border-radius:4px;font-weight:700}
 html .pill::before{display:none}
 html .pill.atr{background:var(--atr-bg);color:var(--atr-ink)}html .pill.risco{background:var(--risco-bg);color:var(--risco-ink)}html .pill.ok{background:var(--ok-bg);color:var(--ok-ink)}html .pill.neu{background:var(--sup3);color:var(--azul-txt)}
+html .btn.p{background:#1746A2;border-color:#1746A2;color:#fff}html .btn.p:hover{background:#091747}
