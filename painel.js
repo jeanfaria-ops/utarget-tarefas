@@ -1,5 +1,5 @@
 // Cockpit Utarget — Painel do colaborador (espelho do G-Click, com o que cada pessoa faz hoje).
-// RPCs: app_car_lista (carreira.js), app_tar_ficha, app_tar_painel, app_tar_fin, app_tar_estado, app_pops, app_pop. Quem vê quem é decidido no banco (esquema equipe).
+// RPCs: app_car_lista (carreira.js), app_tar_ficha, app_tar_painel, app_tar_fin, app_tar_estado, app_fin_paguei, app_pops, app_pop. Quem vê quem é decidido no banco (esquema equipe).
 // Nenhum nome, cliente ou regra de pessoa fica neste arquivo: tudo vem da ficha. A baixa oficial continua no G-Click.
 const GCLICK = "https://app.gclick.com.br";
 const lcCampo = (id, rot, tipo = "text", v = "", ex = "") => `<label class="pt-c"><span>${rot}</span><input class="inp" id="${id}" type="${tipo}" value="${esc(v)}" ${ex}></label>`;
@@ -57,7 +57,7 @@ function pcPrepara(d) { d.tarefas.forEach((t) => (t.nome = taNome(t.nome))); ret
 function pcAba(k) { TA.aba = k; $$("[data-ta]").forEach((x) => x.setAttribute("aria-selected", x.dataset.ta === k)); taAba(); scrollTo({ top: 0 }); }
 function pcTopo() { return EQ.ve.length ? `<nav class="pc-q" aria-label="Pessoa">${[["equipe", "Equipe"], [EQ.eu, "Eu"], ...EQ.ve.map((k) => [k, eqN(k)])].map(([k, n]) => `<button data-pq="${k}" aria-pressed="${TA.g === k}">${esc(n)}</button>`).join("")}</nav>` : ""; }
 function pcTopoLiga() { $$("[data-pq]").forEach((b) => (b.onclick = () => { TA.g = b.dataset.pq; TA.f = ""; TA.aba = ""; telaTarefas(); })); }
-function taAba() { if (TA.aba === "dia") return pcDia(); if (TA.aba === "carreira") return crTela(); $("#ta-c").className = ""; if (TA.aba !== "quadro") return taLista(); $("#ta-c").innerHTML = '<div id="ta-k"></div>'; kbTarefas(); }
+function taAba() { if (TA.aba === "dia") return pcDia(); if (TA.aba === "carreira") return crTela(); $("#ta-c").className = ""; if (TA.aba !== "quadro") return taLista(); fqQuadros(); }
 
 // ---------- Meu dia ----------
 function pcGrupos(l) { const g = {}; l.forEach((t) => (g[t.nome] ||= []).push(t)); return Object.entries(g).map(([n, l]) => ({ n, l: l.sort((a, b) => (a.venc || "9").localeCompare(b.venc || "9")) })).sort((a, b) => (a.l[0].venc || "9").localeCompare(b.l[0].venc || "9")); }
@@ -85,13 +85,13 @@ function pcBTempo(d) {
   return pcSec("Meu tempo", `${comp(d.mes_tempo)}, do G-Click${d.aprov?.a ? `, aproveitamento ${Math.round(d.aprov.a * 100)}%` : ""}`, `<div class="pc-br">${l.map((x) => `<span>${esc(pcNomeCli(x.nome))}</span><i><u style="width:${Math.max(2, (100 * x.h) / mx)}%"></u></i><b>${pcH(x.h)}</b>`).join("")}</div><p class="pc-nt">Tarefas abertas ao mesmo tempo contam em dobro no G-Click.${d.aprov?.a ? " O aproveitamento já desconta isso: são as horas registradas divididas pela jornada." : ""}</p>${(d.medias || []).length ? `<h3>Onde o tempo vai</h3><div class="pc-br sb">${[...d.medias].sort((a, b) => b.n * b.m - a.n * a.m).slice(0, 4).map((x) => { const n = taNome(x.tipo).toLowerCase(); return `<span>${esc(n[0].toUpperCase() + n.slice(1))}</span><b>${x.n} × ${pcMin(x.m)}</b>`; }).join("")}</div>` : ""}`);
 }
 function pcBPagar(f) {
-  const h = hojeISO(), lim = addD(h, 30), p = f.titulos.filter((t) => t.natureza === "pagar" && +t.aberto > 0), v = p.filter((t) => t.venc < h), l = p.filter((t) => t.venc >= h && t.venc <= lim).sort((a, b) => a.venc.localeCompare(b.venc)), falta = laSoma(l, "aberto");
-  return pcSec("Contas a pagar", `${dm(h)} a ${dm(lim)}, falta pagar ${laR(falta)}`, `<p class="pc-nt">Vem do Conta Azul, uma vez por dia. Pagou: guarde o comprovante e dê a baixa lá.</p>
-    ${l.length ? `<div class="pc-tw"><table class="pc-tb"><thead><tr><th>Vence</th><th>Fornecedor</th><th>O quê</th><th class="n">Valor</th></tr></thead><tbody>${l.map((t) => `<tr><td><b>${dm(t.venc)}</b></td><td><strong>${esc(pcNomeCli(t.nome || "sem nome"))}</strong></td><td>${esc(pcCorta(String(t.descricao || t.cat || "").toLowerCase().replace(/^./, (c) => c.toUpperCase()), 46))}</td><td class="n"><b>${laR(t.aberto)}</b></td></tr>`).join("")}</tbody></table></div>` : '<p class="pc-vz">Nada a pagar nos próximos 30 dias.</p>'}
+  const h = hojeISO(), lim = addD(h, 30), p = f.titulos.filter((t) => t.natureza === "pagar" && +t.aberto > 0), v = p.filter((t) => t.venc < h), l = p.filter((t) => t.venc >= h && t.venc <= lim).sort((a, b) => a.venc.localeCompare(b.venc)), pg = f.pagos || {}, bt = (t) => (f.grava ? `<td class="n"><button class="pc-bt ${pg[t.id] ? "" : "vd"}" data-pp="${esc(t.id)}">${pg[t.id] ? "Desfazer" : "Paguei"}</button></td>` : ""), falta = laSoma(l.filter((t) => !pg[t.id]), "aberto");
+  return pcSec("Contas a pagar", `${dm(h)} a ${dm(lim)}, falta pagar ${laR(falta)}`, `<p class="pc-nt">Vem do Conta Azul, duas vezes por dia. ${f.grava ? "“Paguei” só marca aqui: guarde o comprovante e dê a baixa lá." : "A baixa é dada lá."}</p>
+    ${l.length ? `<div class="pc-tw"><table class="pc-tb"><thead><tr><th>Vence</th><th>Fornecedor</th><th>O quê</th><th class="n">Valor</th><th>Situação</th>${f.grava ? "<th></th>" : ""}</tr></thead><tbody>${l.map((t) => `<tr><td><b>${dm(t.venc)}</b></td><td><strong>${esc(pcNomeCli(t.nome || "sem nome"))}</strong></td><td>${esc(pcCorta(String(t.descricao || t.cat || "").toLowerCase().replace(/^./, (c) => c.toUpperCase()), 46))}</td><td class="n"><b>${laR(t.aberto)}</b></td><td>${pcTag(pg[t.id] ? "Paga, falta a baixa" : "A pagar", pg[t.id] ? "at" : "az")}</td>${bt(t)}</tr>`).join("")}</tbody></table></div>` : '<p class="pc-vz">Nada a pagar nos próximos 30 dias.</p>'}
     ${v.length ? `<div class="pc-av vm"><b>Antes de começar:</b> ${plural(v.length, "conta aparece vencida", "contas aparecem vencidas")} no Conta Azul, ${laR(laSoma(v, "aberto"))} desde ${dmy(v.reduce((a, t) => (t.venc < a ? t.venc : a), "9"))}. Confira com o extrato: o que já foi pago precisa de baixa.</div>` : ""}`, { cobre: 1, larga: 1, id: "pc-pag" });
 }
 function pcBVencidos(c) {
-  return pcSec("Carteira de vencidos", `${laR(c.tot)}, ${plural(c.cl, "cliente", "clientes")}`, `${c.fx.map((x) => `<div class="pc-fx"><div><strong>${x.r}</strong><b>${laR(x.v)}</b></div><i><u class="${x.c}" style="width:${c.tot ? (100 * x.v) / c.tot : 0}%"></u></i><span>${plural(x.n, "parcela", "parcelas")}, ${plural(x.cl, "cliente", "clientes")}</span></div>`).join("")}`, { id: "pc-cart" });
+  return pcSec("Carteira de vencidos", `${laR(c.tot)}, ${plural(c.cl, "cliente", "clientes")}`, `${c.fx.map((x) => `<div class="pc-fx"><div><strong>${x.r}</strong><b>${laR(x.v)}</b></div><i><u class="${x.c}" style="width:${c.tot ? (100 * x.v) / c.tot : 0}%"></u></i><span>${plural(x.n, "parcela", "parcelas")}, ${plural(x.cl, "cliente", "clientes")}</span></div>`).join("")}<div class="pc-p"><button class="pc-l" id="pc-qc">Ver cliente por cliente no quadro</button></div>`, { id: "pc-cart" });
 }
 function pcBDecisao(d) {
   if (!temMod("recados")) return ""; const f = eqF(d.quem);
@@ -161,7 +161,9 @@ function pcBCerts(d) {
 // ---------- Ações ----------
 function pcLiga() {
   const on = (s, f) => $$(s).forEach((b) => (b.onclick = () => f(b))), re = () => TA.aba === "dia" && $("#ta-c") && pcDia(), marca = async (b, s) => { b.disabled = true; if (await taMarca(b.dataset.pr || b.dataset.pf || b.dataset.pd, s)) re(); else b.disabled = false; };
-  on("[data-pop]", (b) => pcAbrePop(b.dataset.pop)); on("[data-ir-aba]", (b) => pcAba(b.dataset.irAba)); if ($("#pc-mais")) $("#pc-mais").onclick = () => { TA.mais = !TA.mais; re(); };
+  on("[data-pop]", (b) => pcAbrePop(b.dataset.pop)); on("[data-ir-aba]", (b) => { if (b.dataset.irAba === "quadro") TA.q = "tar"; pcAba(b.dataset.irAba); }); if ($("#pc-mais")) $("#pc-mais").onclick = () => { TA.mais = !TA.mais; re(); };
+  on("[data-pp]", async (b) => { const id = b.dataset.pp, pago = b.textContent.trim() === "Paguei"; b.disabled = true; const { error } = await sb.rpc("app_fin_paguei", { p_parcela: id, p_pago: pago }); if (error) { b.disabled = false; return toast("Não gravou: " + error.message); } const y = scrollY; try { const f = await rpcMod("app_tar_fin", {}, true); if (TA.aba === "dia" && $("#pc-pag")) { $("#pc-pag").outerHTML = pcBPagar(f); pcLiga(); scrollTo(0, y); } } catch { /* a próxima leitura atualiza */ } toast(pago ? "Marcada como paga. Falta dar a baixa no Conta Azul." : "Marcação desfeita."); });
+  if ($("#pc-qc")) $("#pc-qc").onclick = () => { TA.q = "cob"; pcAba("quadro"); };
   on("[data-pg]", (b) => taAbre(pcGrupos(pcDele(TA.d)).find((g) => g.n === b.dataset.pg)));
   on("[data-pr]", (b) => marca(b, TA.est[b.dataset.pr]?.s === "run" ? "" : "run"));
   on("[data-pt]", (b) => taTrava(b.dataset.pt, b.dataset.pn, re));
@@ -227,7 +229,7 @@ function kbTarefas() {
   const h = hojeISO(), lim = addD(h, 30), gr = {}, meu = eqMeu(), C = { run: "and", trava: "esp", ok: "bx" }; let dep = 0;
   TA.d.tarefas.filter((t) => casa(t, ["nome", "cli"]) && (!t.sem || !t.ab)).forEach((t) => { if (t.ab && t.venc > lim) return void dep++; const id = (t.ab ? "" : "f|") + t.nome + "|" + (t.ab ? t.venc || "" : ""); (gr[id] ||= { id, l: [], t }).l.push(t); });
   const cards = Object.values(gr).map((g) => { const t = g.t, s = TA_S[taSit(t, h)], e = TA.est[g.id.slice(0, 400)]; return { id: g.id, g, fixo: !t.ab, col: t.ab ? C[e?.s] || "faz" : "ok", t: t.nome, s: g.l.length === 1 ? esc(t.cli || "Utarget") : plural(new Set(g.l.map((x) => x.cli)).size, "cliente", "clientes"), al: t.ab && s[1] === "atr", p: t.ab ? `${t.venc ? "Vence " + dm(t.venc) : "Sem data"} <span class="pill ${s[1]}">${s[0]}</span>${e?.txt ? `<div class="fe-sub">Falta: ${esc(e.txt)}</div>` : ""}` : `${plural(g.l.length, "baixada", "baixadas")} no G-Click`, v: t.venc || "9" }; }).sort((a, b) => a.v.localeCompare(b.v));
-  const re = () => TA.aba === "quadro" && $("#ta-k") && kbTarefas();
+  const re = () => TA.aba === "quadro" && (TA.q || "tar") === "tar" && $("#ta-k") && kbTarefas();
   kbPinta([["faz", "A fazer", "atrasadas e próximos 30 dias"], ["and", "Fazendo", "uma por vez"], ["esp", "Travada", "falta algo de alguém"], ["bx", "Aguardando baixa", "pronto, falta baixar no G-Click"], ["ok", "Baixado", "últimos 7 dias, lido do G-Click"]], cards, {
     cab: `<p class="fe-sub" style="margin:0 0 14px">${meu ? "Arraste ou use “Mover para”. " : ""}A baixa é no G-Click; a coluna Baixado se preenche sozinha.${dep ? ` ${plural(dep, "tarefa vence", "tarefas vencem")} depois de ${dm(lim)} e ${dep === 1 ? "está" : "estão"} só na lista.` : ""}</p>`,
     move: meu && (async (c, k) => { if (k === "ok" || c.col === "ok") return toast("Esta coluna só muda com a baixa no G-Click"); const id = c.id.slice(0, 400); if (k === "esp") return taTrava(id, c.t, re); if (await taMarca(id, { and: "run", bx: "ok", faz: "" }[k])) re(); }), abre: (c) => taAbre({ n: c.t, l: c.g.l }) });
