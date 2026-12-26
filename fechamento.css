@@ -1,0 +1,51 @@
+/* Fechamento contábil (nova Central), POPs e Creches */
+.fe-abas{display:flex;gap:22px;border-bottom:2px solid var(--regua);margin:6px 0 20px;overflow-x:auto}
+.fe-abas button{padding:12px 0;font-weight:700;font-size:15px;color:var(--ink3);white-space:nowrap;border-bottom:4px solid transparent;margin-bottom:-2px}
+.fe-abas button[aria-selected="true"]{color:var(--ink);border-color:var(--laranja)}
+.fe-sub{font-size:12.5px;color:var(--ink3);font-weight:400}
+.fe-tag{font-size:12px;font-weight:600;color:var(--risco-ink)}
+.fe-wrap,.tb td.fe-wrap{white-space:normal}
+.fe-ch{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.fe-f{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;margin:0 0 14px}
+.fe-mes{border-bottom:1px solid var(--linha)}
+.fe-mh{display:flex;align-items:baseline;gap:14px;width:100%;padding:14px 0;text-align:left}
+.fe-mh::before{content:"▸";color:var(--ink3)}.fe-mh[aria-expanded="true"]::before{content:"▾"}
+.fe-mt{font-weight:800;font-size:16px}.fe-mv{margin-left:auto}
+.fe-ml{padding:0 0 8px}
+.fe-lk{color:var(--azul-txt);font-weight:600;font-size:13px;padding:8px 0}
+.fe-p{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;padding:12px 0;border-top:1px solid var(--linha2)}
+.fe-p input{width:18px;height:18px;margin-top:2px;accent-color:var(--azul)}
+.fe-ph{font-weight:600;overflow-wrap:anywhere}
+.fe-pl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--ink2);margin-top:5px}
+.fe-pv{font-size:14px}
+.fe-p details,.fe-pd details{font-size:13px;margin-top:6px;color:var(--ink2)}
+.fe-p summary,.fe-pd summary{cursor:pointer;color:var(--azul-txt);font-weight:600}
+.fe-p details p,.fe-pd details p{margin:6px 0;overflow-wrap:anywhere;max-width:80ch}
+.fe-lote{position:sticky;bottom:12px;z-index:6;display:grid;gap:10px;background:var(--bg);border:2px solid var(--regua);padding:14px 16px;margin-top:16px}
+.fe-lote textarea,.fe-ra textarea{width:100%;min-height:76px}
+.fe-bt{display:flex;flex-wrap:wrap;gap:8px}
+.fe-av{color:var(--atr-ink);font-weight:700}
+.fe-pd{padding:16px 0;border-bottom:1px solid var(--linha)}
+.fe-pt{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--ink3)}
+.fe-po{margin:6px 0;font-weight:600;max-width:90ch;overflow-wrap:anywhere}
+.fe-on{margin:6px 0;font-size:13px;color:var(--ink2);max-width:90ch;overflow-wrap:anywhere}
+.fe-rs{margin:8px 0;font-size:13.5px;background:var(--sup2);padding:10px 12px;overflow-wrap:anywhere}
+.fe-ra{margin-top:10px;display:grid;gap:8px;justify-items:start}
+.fe-ar{display:grid;grid-template-columns:minmax(0,1fr) 110px 52px 66px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--linha2);font-size:13.5px}
+.fe-bar{display:flex;height:8px;background:var(--sup3)}.fe-bar i{display:block;height:100%}
+.fe-passo{margin:0 0 18px}
+.fe-msg{width:100%;height:100%;min-height:420px;line-height:1.5}
+.gav.fe-larga{width:min(760px,100%)}
+.fe-pop{line-height:1.6}.fe-pop h3{font-size:16px;margin:22px 0 6px}.fe-pop table{border-collapse:collapse;width:100%;font-size:13px}.fe-pop td,.fe-pop th{border:1px solid var(--linha);padding:6px 8px;text-align:left;vertical-align:top}
+@media (max-width:860px){.fe-k{grid-template-columns:repeat(2,minmax(0,1fr))}.fe-mh{flex-wrap:wrap;gap:4px 10px}.fe-mv{margin-left:0}.fe-lote{bottom:72px}.fe-ar{grid-template-columns:minmax(0,1fr) 70px 48px}.fe-ar>:last-child{display:none}}
+
+/* Planejamento tributário */
+.pt-al{margin-bottom:16px;border-top:4px solid var(--c-risco)}.pt-al h2{margin:0 0 8px;font-size:18px}.pt-al p{margin:0 0 8px;max-width:85ch}
+.pt-l{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr) 130px;gap:6px 18px;align-items:center;padding:14px 0;border-top:1px solid var(--linha)}
+.pt-b{height:14px;background:var(--sup3)}.pt-b i{display:block;height:100%}.pt-t{text-align:right}
+.pt-d{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:12.5px;color:var(--ink2)}
+.pt-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.pt-c{display:grid;gap:6px;font-size:13px;font-weight:600}.pt-c .inp{width:100%}
+.pt-ck{display:flex;align-items:center;gap:10px;margin:18px 0 4px;font-weight:600}.pt-ck input{width:18px;height:18px;accent-color:var(--azul)}
+.po-op{border-top:2px solid var(--regua);margin-top:26px;padding-top:16px;display:grid;gap:10px}.po-op h4{margin:0;font-size:16px}.po-op textarea{width:100%;min-height:84px}
+@media (max-width:860px){.pt-l{grid-template-columns:minmax(0,1fr) auto}.pt-b{grid-column:1/-1;grid-row:2}}
+.tb td.n{white-space:nowrap}
