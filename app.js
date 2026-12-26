@@ -150,7 +150,7 @@ function casca() {
   const nEntrada = st.base.filter((t) => t.status === "entrada").length;
   const abas = navItens();
   const grupoTar = ["gclick", "painel", "hoje", "entrada", "modelos"];
-  const tab = [abas.find((a) => a[0] === "inicio"), abas.find((a) => a[0] === "gclick") || abas.find((a) => a[0] === "hoje"), abas.find((a) => a[0] === "carteira") || abas.find((a) => a[0] === "margem")].filter(Boolean);
+  const tab = [abas.find((a) => a[0] === "minhas") || abas.find((a) => a[0] === "inicio"), abas.find((a) => a[0] === "gclick") || abas.find((a) => a[0] === "hoje"), abas.find((a) => a[0] === "recados") || abas.find((a) => a[0] === "carteira") || abas.find((a) => a[0] === "margem")].filter(Boolean);
   const tema = ls.get("tema", "auto");
   app.innerHTML = `
   <div class="shell">
@@ -965,6 +965,7 @@ async function iniciar() {
   // 24/11/2026 (Jean): todos abrem em "Minhas"; só gestores (admin e líder) alternam para "Equipe" com um clique
   if (!gestor() || !st.escopo) st.escopo = "minhas";
   if (st.view === "entrada" && !gestor()) st.view = "inicio";
+  if (ls.get("view", null) === null && st.mods.some((m) => m.codigo === "minhas")) st.view = "minhas"; // primeira vez: abre no próprio painel
   casca(); renderView();
   await carregar();
   casca(); renderView();
