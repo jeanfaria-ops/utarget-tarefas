@@ -137,3 +137,7 @@
 .cr-f legend{font-weight:700;font-size:13px;padding:0 6px}
 .gav .pc-s{padding:14px 0 0;border-radius:0;border-top-width:3px}
 .pc-b button.on{border-color:#1746A2}
+/* Quadros do Financeiro (26/12/2026) */
+.la-dl{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;margin:0}
+.la-dl dt{font-weight:600}
+.la-dl dd{margin:0;overflow-wrap:anywhere}
