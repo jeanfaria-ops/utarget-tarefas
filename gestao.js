@@ -10,7 +10,8 @@ async function telaFinanceiro2() {
   cabecalho("Financeiro", "Saúde do escritório, do faturamento ao resultado");
   carregandoView(); let d; try { d = await rpcMod("app_fin_gestao"); } catch (e) { return erroView(e); }
   if (st.view !== "financeiro") return;
-  const dre = d.dre || [], u = dre[dre.length - 1] || {}, pe = d.pe || {}, meta = +d.meta || 0, rec = d.receber || [], hoje = hojeISO().slice(0, 7), at = rec.find((x) => String(x.mes).slice(0, 7) === hoje) || {};
+  const serie = (d.mensal || []).filter((x) => x.dre && (+x.faturado || +x.recebido || m10(x.mes) === mesAtual())), meses = serie.map((x) => m10(x.mes)), sel = meses.includes(st.finMes) ? st.finMes : meses[meses.length - 1];
+  const at = serie.find((x) => m10(x.mes) === sel) || {}, u = at.dre || {}, aberto = sel === mesAtual(), pe = d.pe || {}, meta = +d.meta || 0, rec = d.receber || [];
   const inad = (d.inad || []).reduce((a, x) => a + +x.valor, 0), ant = (d.inad || []).filter((x) => x.ordem > 1).reduce((a, x) => a + +x.valor, 0);
   const sit = (ok, meio) => (ok ? ["Bom", "ok"] : meio ? ["Atenção", "risco"] : ["Ruim", "atr"]);
   const ml = u.resultado_liquido / u.receita_bruta, mo = u.resultado_operacional / u.receita_bruta, mc = u.margem_contribuicao / u.receita_bruta;
@@ -23,16 +24,17 @@ async function telaFinanceiro2() {
     ["Folga sobre o equilíbrio", pc1(pe.margem_seguranca), `empata em ${brl(pe.ponto_equilibrio_receita)} por mês`, sit(pe.margem_seguranca >= .15, pe.margem_seguranca >= 0)],
     ["Vencido há mais de 30 dias", brl(ant), `de ${brl(inad)} vencidos no total`, sit(ant < u.receita_bruta * .03, ant < u.receita_bruta * .1)],
   ];
-  $("#view").innerHTML = `<div class="kpis">
+  $("#view").innerHTML = `${barraMes(meses, sel, aberto ? "Mês atual, ainda aberto: resultado e margens são parciais." : "Mês fechado, pela cópia do Conta Azul.")}<div class="kpis">
       ${kpiM("Faturado no mês", brl(at.faturado), `${n0(at.clientes_faturados)} clientes`)}
-      ${kpiM("Recebido no mês", brl(at.recebido_total), `${brl(at.recebido_atrasados)} eram atrasados`, "ok")}
+      ${kpiM("Recebido no mês", brl(at.recebido), `${brl(at.recebido_atrasados)} eram atrasados`, "ok")}
       ${kpiM("Ticket médio", brl(pe.ticket_medio), `para a meta: ${brl(tkMeta)} por cliente`, "risco")}
-      ${kpiM("Resultado de " + comp(u.mes), brl(u.resultado_liquido), `margem líquida ${pc1(ml)}`, +u.resultado_liquido < 0 ? "atr" : "ok")}
+      ${kpiM((aberto ? "Resultado parcial de " : "Resultado de ") + comp(sel), brl(u.resultado_liquido), `margem líquida ${pc1(ml)}`, +u.resultado_liquido < 0 ? "atr" : "ok")}
     </div>
-    ${card("Saúde do escritório", `Semáforo de ${comp(u.mes)}, último mês fechado. As faixas são sugestão; ajuste com a diretoria.`, tabela([["Indicador"], ["Valor", "n"], ["O que mostra", "hm"], ["Situação"]], saude.map((s) => `${linFixa}<td class="forte">${s[0]}</td><td class="n">${s[1]}</td><td class="hm fe-wrap">${s[2]}</td><td><span class="pill ${s[3][1]}">${s[3][0]}</span></td></tr>`)))}
+    ${card("Saúde do escritório", `Semáforo de ${comp(sel)}${aberto ? ", parcial" : ""}. As faixas são sugestão; ajuste com a diretoria.`, tabela([["Indicador"], ["Valor", "n"], ["O que mostra", "hm"], ["Situação"]], saude.map((s) => `${linFixa}<td class="forte">${s[0]}</td><td class="n">${s[1]}</td><td class="hm fe-wrap">${s[2]}</td><td><span class="pill ${s[3][1]}">${s[3][0]}</span></td></tr>`)))}
     ${card("Faturado e nota fiscal", "Diferença entre o que foi cobrado no Conta Azul e as notas emitidas na competência.", tabela([["Mês"], ["Faturado", "n"], ["Com nota", "n"], ["Sem nota", "n"]], semNota.map((x) => `${linFixa}<td class="forte">${comp(x.mes)}</td><td class="n">${brl(x.f)}</td><td class="n">${brl(x.n)}</td><td class="n" style="${x.d > 0 ? "color:var(--risco-ink)" : ""}">${brl(x.d)}</td></tr>`)))}
     <div class="grade b">${card("Vencido por faixa", "Quanto mais antigo, mais difícil receber.", tabela([["Faixa"], ["Clientes", "n"], ["Valor", "n"]], (d.inad || []).map((x) => `${linFixa}<td class="forte">${esc(x.faixa)}</td><td class="n">${x.clientes}</td><td class="n">${brl(x.valor)}</td></tr>`), "Nada vencido."))}
     ${card("Próximos meses", "A receber já lançado, da projeção de 90 dias. As contas a pagar futuras quase não estão lançadas.", tabela([["Mês"], ["A receber", "n"], ["A pagar", "n"]], (d.proj || []).map((x) => `${linFixa}<td class="forte">${comp(x.mes)}</td><td class="n">${brl(x.a_receber)}</td><td class="n">${x.a_pagar == null ? "não lançado" : brl(x.a_pagar)}</td></tr>`)))}</div>`;
+  ligaMes(meses, sel, (m) => { st.finMes = m === mesAtual() ? null : m; MODS.financeiro(); });
 }
 
 // ---------------------------------------------------------------- Carteira: resultado por cliente

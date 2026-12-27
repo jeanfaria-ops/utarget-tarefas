@@ -971,7 +971,8 @@ async function iniciar() {
   casca(); renderView();
   listas();
   setInterval(() => document.visibilityState === "visible" && !$(".gav") && !MODS[st.view] && carregar(true), 60000);
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && !$(".gav") && carregar(true));
+  setInterval(() => document.visibilityState === "visible" && atualizaQuieto(), 600000);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && !$(".gav") && (carregar(true), atualizaQuieto()));
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && !st.eu) iniciar(); });
 // iniciar() e o service worker são chamados no fim de modulos.js, depois que os módulos existem.
