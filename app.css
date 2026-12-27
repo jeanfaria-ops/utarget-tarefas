@@ -747,3 +747,16 @@ html,body{font-size:15px}
 }
 .vseg{display:inline-grid!important;grid-auto-flow:column;grid-template-columns:none}
 @media (max-width:860px){.vseg{overflow-x:auto;max-width:100%}}
+
+/* seletor de mês: Margem e Financeiro */
+.mes-b{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 14px}
+.mes-n{display:flex;gap:6px;align-items:center;max-width:100%}
+.mes-n .inp{font-weight:700;font-size:16px;flex:0 1 220px;width:220px;min-width:0;min-height:44px}
+.mes-n .ib{flex:none;min-width:44px;min-height:44px;font-size:22px;line-height:1}
+.mes-n .ib:disabled{opacity:.35;cursor:default}
+.mes-t{font-size:12.5px;color:var(--ink2);flex:1 1 240px}
+.mes-h{margin:4px 0 8px;font-size:14px;font-weight:700;color:var(--ink2)}
+.bc[data-mes]{cursor:pointer}
+.bc.sel{background:var(--sup3);border-radius:8px}
+.bc.sel span{color:var(--ink);font-weight:800}
+.mes-c{background:var(--sup3)}

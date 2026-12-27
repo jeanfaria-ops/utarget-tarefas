@@ -42,9 +42,25 @@ async function rpcMod(nome, args, forcar) {
   return data;
 }
 function limpaCacheMod() { Object.keys(cacheMod).forEach((k) => delete cacheMod[k]); }
-function erroView(e) { $("#view").innerHTML = `<div class="vazio"><h3>Não carregou</h3><div>${esc(e.message || e)}</div></div>`; }
-function carregandoView() { $("#view").innerHTML = `<div class="kpis">${'<div class="sk" style="height:104px"></div>'.repeat(4)}</div><div class="sk" style="height:360px"></div>`; }
+function erroView(e) { if (st.quieto) return; $("#view").innerHTML = `<div class="vazio"><h3>Não carregou</h3><div>${esc(e.message || e)}</div></div>`; }
+function carregandoView() { if (st.quieto) return; $("#view").innerHTML = `<div class="kpis">${'<div class="sk" style="height:104px"></div>'.repeat(4)}</div><div class="sk" style="height:360px"></div>`; }
 const kpiM = (rot, v, sub, c, alvo) => `<button class="kpi" ${alvo ? `data-ir="${alvo}"` : 'tabindex="-1" style="cursor:default"'}><div class="r">${c ? `<i style="background:var(--c-${c})"></i>` : ""}${rot}</div><div class="v">${v}</div><div class="s">${sub || "&nbsp;"}</div>${alvo ? `<span class="seta">${I.seta}</span>` : ""}</button>`;
+// Seletor de mês (26/12/2026): sem escolha, a tela acompanha o mês corrente; a escolha vale até sair do app.
+const mesAtual = () => hojeISO().slice(0, 7) + "-01";
+const m10 = (x) => String(x || "").slice(0, 10);
+const barraMes = (meses, sel, nota = "", sem = []) => { const i = meses.indexOf(sel); return `<div class="mes-b"><div class="mes-n"><button class="ib" data-mv="-1" aria-label="Mês anterior" ${i <= 0 ? "disabled" : ""}>‹</button>
+  <select class="inp" id="mes-s" aria-label="Mês exibido">${sem.concat([...meses].reverse()).map((m) => `<option value="${m}" ${m === sel ? "selected" : ""} ${sem.includes(m) ? "disabled" : ""}>${comp(m)}${sem.includes(m) ? " (sem horas ainda)" : m === mesAtual() ? " (mês atual)" : ""}</option>`).join("")}</select>
+  <button class="ib" data-mv="1" aria-label="Próximo mês" ${i >= meses.length - 1 ? "disabled" : ""}>›</button></div><span class="mes-t">${nota}</span></div>`; };
+function ligaMes(meses, sel, troca) {
+  const s = $("#mes-s"); if (!s) return; s.onchange = () => troca(s.value);
+  $$("[data-mv]").forEach((b) => (b.onclick = () => { const m = meses[meses.indexOf(sel) + +b.dataset.mv]; if (m) troca(m); }));
+}
+// Margem e Financeiro se atualizam sozinhas ao voltar para a aba e a cada 10 minutos, sem piscar nem perder a rolagem
+async function atualizaQuieto() {
+  if (!["margem", "financeiro"].includes(st.view) || st.quieto || $(".gav") || document.activeElement?.id === "mes-s" || !MODS[st.view]) return;
+  st.quieto = true; const y = window.scrollY; limpaCacheMod();
+  try { await MODS[st.view](); window.scrollTo(0, y); } finally { st.quieto = false; }
+}
 function ligaIr(r = document) { $$("[data-ir]", r).forEach((b) => (b.onclick = () => irPara(b.dataset.ir))); $$("[data-ent]", r).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); fichaEntidade(b.dataset.ent); })); }
 const segV = (id, ops, atual) => `<div class="mini-seg" role="group">${ops.map(([k, n]) => `<button data-seg="${id}" data-k="${k}" aria-pressed="${atual === k}">${n}</button>`).join("")}</div>`;
 const tabela = (cab, linhas, vazio = "Nada por aqui.") => linhas.length
@@ -545,61 +561,71 @@ async function telaFinanceiro() {
   cabecalho("Financeiro", "Caixa e recebimentos da Utarget");
   carregandoView();
   let d, cob; try { [d, cob] = await Promise.all([rpcMod("app_mod_financeiro"), rpcMod("app_fin_cobertura").catch(() => ({}))]); } catch (e) { return erroView(e); }
+  if (st.view !== "financeiro") return;
   const i = d.indicadores || {}; const hoje = hojeISO();
+  const serie = (d.ca?.mensal || []).filter((x) => +x.faturado || +x.recebido || +x.pago || m10(x.mes) === mesAtual()), meses = serie.map((x) => m10(x.mes));
+  const sel = meses.includes(st.finMes) ? st.finMes : meses[meses.length - 1], atual = sel === mesAtual(), quandoMes = atual ? "no mês, até agora" : `em ${comp(sel)}`;
+  const vencido = (d.ca?.inad_faixa || []).reduce((a, x) => a + (+x.valor || 0), 0), devem = (d.ca?.quem_deve || []).length;
   const semInad = cob && cob.receber_por_cliente === false; // fluxo de caixa não tem contas a receber por cliente: R$ 0 seria falso
-  const mes = (d.mensal || []).find((x) => String(x.mes).slice(0, 7) === hoje.slice(0, 7)) || {};
-  const ms0 = (d.mensal || []).filter((x) => String(x.mes).slice(0, 7) <= hoje.slice(0, 7));
-  const ini = ms0.findIndex((x) => +x.faturado || +x.recebido || +x.pago); // estética-usabilidade: sem meses vazios antes do primeiro dado
-  const ms = ini < 0 ? ms0 : ms0.slice(ini);
+  const mes = serie.find((x) => m10(x.mes) === sel) || {}, dreMes = mes.dre || {};
+  const ms = serie;
   const top2 = (i.concentracao || []).slice(0, 2), pct2 = top2.reduce((s, c) => s + (+c.pct || 0), 0);
+  const troca = (m) => { st.finMes = m === mesAtual() ? null : m; MODS.financeiro(); };
   const max = Math.max(1, ...ms.map((x) => Math.max(+x.faturado || 0, +x.recebido || 0, +x.pago || 0)));
   $("#view").innerHTML = `
+    ${barraMes(meses, sel, `Conta Azul sincronizado em ${quando(d.ca?.sync)} · saldo da planilha de ${dm(m10(i.saldo_em))}`)}
     <div class="kpis">
-      ${kpiM("Recorrente (MRR)", brl(i.mrr), `${i.contratos_ativos ?? "—"} contratos · ticket ${brl(i.ticket_medio)}`)}
-      ${kpiM("Recebido no mês", brl(i.recebido_mes), `pago no mês ${brl(i.pago_mes)}`, "ok")}
-      ${kpiM("A receber no mês", brl(mes.a_receber), `faturado ${brl(mes.faturado)}`, mes.a_receber > 0 ? "risco" : "")}
-      ${semInad ? kpiM("Inadimplência", "—", "sem contas a receber por cliente na base", "") : kpiM("Inadimplência", brl(i.inadimplencia), `${i.clientes_inadimplentes ?? 0} clientes`, i.inadimplencia > 0 ? "atr" : "ok")}
-      ${kpiM("Caixa total", brl(i.saldo_bancos), `${brl(i.saldo_conta_corrente)} em conta + ${brl(i.reserva_aplicada)} de reserva · fôlego ${n1(i.folego_meses)} meses (${n1(i.folego_sem_reserva)} sem a reserva)`, i.folego_meses < 1 ? "atr" : "")}
+      ${kpiM("Faturado", brl(mes.faturado), `${quandoMes} · ${n0(mes.clientes_faturados)} clientes`)}
+      ${kpiM("Recebido", brl(mes.recebido), `${quandoMes} · ${brl(mes.recebido_atrasados)} eram atrasados`, "ok")}
+      ${kpiM("Pago", brl(mes.pago), `${quandoMes} · saldo ${brl(mes.recebido - mes.pago)}`, mes.recebido - mes.pago < 0 ? "atr" : "")}
+      ${kpiM("Falta receber", brl(+mes.a_vencer + +mes.vencido_aberto), `do que vence em ${comp(sel)} · ${brl(mes.vencido_aberto)} já vencidos`, mes.vencido_aberto > 0 ? "risco" : "ok")}
+      ${kpiM(atual ? "Resultado parcial" : "Resultado", brl(dreMes.resultado_liquido), `${quandoMes}${atual ? " · mês ainda aberto" : ""}`, +dreMes.resultado_liquido < 0 ? "atr" : "ok")}
+    </div>
+    <h2 class="mes-h">Hoje, em qualquer mês escolhido</h2>
+    <div class="kpis">
+      ${kpiM("Recorrente (MRR)", brl(i.mrr), `${i.contratos_ativos ?? "—"} contratos, da lista de ${dm(m10(d.contratos_em))} · ticket ${brl(i.ticket_medio)}`)}
+      ${kpiM("Vencido em aberto", brl(vencido), `${devem >= 10 ? "10 ou mais" : devem} clientes`, vencido > 0 ? "atr" : "ok")}
+      ${kpiM("Caixa total", brl(i.saldo_bancos), `em ${dm(m10(i.saldo_em))} · ${brl(i.saldo_conta_corrente)} em conta + ${brl(i.reserva_aplicada)} de reserva · fôlego ${n1(i.folego_meses)} meses (${n1(i.folego_sem_reserva)} sem a reserva)`, i.folego_meses < 1 ? "atr" : "")}
     </div>
     <section class="card" style="margin-bottom:16px"><div class="sec-h"><div><h2>Saldo em conta</h2><p>Dia a dia e o que a planilha do financeiro prevê. A reserva aplicada no BB fica à parte e entra no fôlego.</p></div></div>
       ${saldoSvg(d.saldos, d.previsto)}</section>
     <div class="grade">
-      <section class="card"><div class="sec-h"><div><h2>Mês a mês</h2><p>Faturado, recebido e pago${ms.length < ms0.length ? ` desde ${comp(ms[0].mes)}, primeiro mês com dado importado` : " nos últimos 12 meses"}.</p></div></div>
+      <section class="card"><div class="sec-h"><div><h2>Mês a mês</h2><p>Faturado, recebido e pago no Conta Azul${ms.length ? ` desde ${comp(ms[0].mes)}` : ""}. Toque num mês para abrir.</p></div></div>
         <div class="leg"><span><i style="background:var(--c-ok)"></i>Faturado</span><span><i style="background:var(--ok-ink)"></i>Recebido</span><span><i style="background:var(--c-risco)"></i>Pago</span></div>
-        <div class="barras">${ms.map((x) => `<div class="bc" data-tipm="${esc(comp(x.mes))}|${brl(x.faturado)}|${brl(x.recebido)}|${brl(x.pago)}"><div class="bb">
+        <div class="barras">${ms.map((x) => `<div class="bc${m10(x.mes) === sel ? " sel" : ""}" data-mes="${m10(x.mes)}" data-tipm="${esc(comp(x.mes))}|${brl(x.faturado)}|${brl(x.recebido)}|${brl(x.pago)}"><div class="bb">
           <i style="height:${(+x.faturado / max) * 100}%;background:var(--c-ok)"></i><i style="height:${(+x.recebido / max) * 100}%;background:var(--ok-ink)"></i><i style="height:${(+x.pago / max) * 100}%;background:var(--c-risco)"></i></div><span>${MES[+String(x.mes).slice(5, 7) - 1]}</span></div>`).join("")}</div></section>
       <div style="display:grid;gap:16px;align-content:start">
         <section class="card"><div class="sec-h"><div><h2>Concentração</h2><p>${pct2 >= 50 ? `<b style="color:var(--atr-ink)">${top2.map((c) => esc(c.cliente)).join(" e ")} somam ${n1(pct2)}% do recorrente.</b> Perder um deles muda o caixa.` : "Maiores contratos no recorrente."}</p></div></div>
           ${(i.concentracao || []).map((c) => `<div class="pct" style="display:grid;grid-template-columns:110px 1fr 70px;gap:10px;align-items:center;margin:6px 0"><span class="forte" style="font-weight:700">${esc(c.cliente)}</span><span class="tr"><i style="width:${c.pct}%"></i></span><span class="num" style="text-align:right">${n1(c.pct)}%</span></div>`).join("")}</section>
-        <section class="card"><div class="sec-h"><div><h2>Inadimplência</h2><p>Parcelas vencidas em aberto.</p></div></div>${tabela([["Cliente"], ["Parcelas", "n"], ["Em aberto", "n"], ["Dias", "n"]],
-          d.inadimplencia.map((x) => `<tr ${x.entidade_id ? `data-ent="${x.entidade_id}"` : 'style="cursor:default"'}><td class="forte">${esc(x.cliente)}</td><td class="n">${x.parcelas}</td><td class="n">${brl(x.em_aberto)}</td><td class="n"><span class="pill ${x.dias > 30 ? "atr" : "risco"}">${x.dias}</span></td></tr>`), semInad ? "Ainda não medida: a planilha de fluxo de caixa registra as entradas por banco, não por cliente. Entra com a carga do Conta Azul (contas a receber por cliente)." : "Nenhuma parcela vencida em aberto.")}</section>
+        ${devem ? "" : `<section class="card"><div class="sec-h"><div><h2>Inadimplência</h2><p>Parcelas vencidas em aberto.</p></div></div>${tabela([["Cliente"], ["Parcelas", "n"], ["Em aberto", "n"], ["Dias", "n"]],
+          d.inadimplencia.map((x) => `<tr ${x.entidade_id ? `data-ent="${x.entidade_id}"` : 'style="cursor:default"'}><td class="forte">${esc(x.cliente)}</td><td class="n">${x.parcelas}</td><td class="n">${brl(x.em_aberto)}</td><td class="n"><span class="pill ${x.dias > 30 ? "atr" : "risco"}">${x.dias}</span></td></tr>`), semInad ? "Ainda não medida: a planilha de fluxo de caixa registra as entradas por banco, não por cliente. Entra com a carga do Conta Azul (contas a receber por cliente)." : "Nenhuma parcela vencida em aberto.")}</section>`}
       </div>
     </div>
-    ${blocoContaAzul(d.ca)}
+    ${blocoContaAzul(d.ca, sel)}
     <div style="color:var(--ink3);font-size:12.5px;margin:4px">Última importação da planilha: ${quando(i.ultima_importacao)}.</div>
     ${linhaAgora([d.ca && d.ca.das_aberto && d.ca.das_aberto.periodos_em_aberto ? `<b>${d.ca.das_aberto.periodos_em_aberto} DAS da própria Utarget em aberto</b> (${brl(d.ca.das_aberto.principal_em_aberto)} de principal, de ${comp(d.ca.das_aberto.primeiro_pa)} a ${comp(d.ca.das_aberto.ultimo_pa)}): confirmar com o Izaac se foram pagos ou parcelados.` : "", d.ca && (d.ca.dre || []).length && +d.ca.dre[d.ca.dre.length - 1].resultado_liquido < 0 ? `Resultado líquido de <b>${comp(d.ca.dre[d.ca.dre.length - 1].mes)}</b> no Conta Azul foi <b>${brl(d.ca.dre[d.ca.dre.length - 1].resultado_liquido)}</b>.` : "", i.folego_meses != null && i.folego_meses < 1 ? `O caixa cobre <b>${n1(i.folego_meses)}</b> mês de despesa: confirmar os recebimentos do mês antes de qualquer compra.` : "", pct2 >= 50 ? `<b>${esc(top2.map((c) => c.cliente).join(" e "))}</b> somam ${n1(pct2)}% do recorrente: fechar novos contratos dilui o risco.` : "", semInad ? "A inadimplência passa a ser medida quando o contas a receber do Conta Azul entrar na fase 1." : ""].filter(Boolean).join(" ") || "Caixa e recebimentos em ordem.")}`;
-  $$(".bc").forEach((b) => { const [m, f, r, p] = b.dataset.tipm.split("|"); b.onmousemove = (e) => dica(e, `<div class="tt">${m}</div>${tipLinha("var(--c-ok)", "Faturado", f)}${tipLinha("var(--ok-ink)", "Recebido", r)}${tipLinha("var(--c-risco)", "Pago", p)}`); b.onmouseleave = () => dica(); });
-  ligaIr($("#view"));
+  $$(".bc").forEach((b) => { const [m, f, r, p] = b.dataset.tipm.split("|"); b.onmousemove = (e) => dica(e, `<div class="tt">${m}</div>${tipLinha("var(--c-ok)", "Faturado", f)}${tipLinha("var(--ok-ink)", "Recebido", r)}${tipLinha("var(--c-risco)", "Pago", p)}`); b.onmouseleave = () => dica(); b.onclick = () => troca(b.dataset.mes); });
+  ligaIr($("#view")); ligaMes(meses, sel, troca);
 }
 
 
 // ---------------------------------------------------------------- Conta Azul (cópia sincronizada, vinda do Utarget Brain em 24/11/2026)
-function blocoContaAzul(ca) {
+function blocoContaAzul(ca, sel) {
   if (!ca || !(ca.dre || []).length) return "";
-  const dre = ca.dre, ult = dre[dre.length - 1] || {}, rec = (ca.receber || []), pe = ca.equilibrio || {}, das = ca.das_aberto || {};
+  const dre = (ca.mensal || []).map((x) => x.dre).filter((x) => x && (+x.receita_bruta || +x.custos_fixos)), ult = dre.find((x) => m10(x.mes) === sel) || {}, aberto = (m) => m10(m) === mesAtual(), rec = (ca.receber || []), pe = ca.equilibrio || {}, das = ca.das_aberto || {};
   const somaInad = (ca.inad_faixa || []).reduce((a, x) => a + (+x.valor || 0), 0);
-  const linhaDre = (rot, k, forte) => `<tr><td class="${forte ? "forte" : ""}">${rot}</td>${dre.map((m) => `<td class="n ${forte ? "forte" : ""}" style="${+m[k] < 0 ? "color:var(--atr-ink)" : ""}">${brlK(+m[k])}</td>`).join("")}</tr>`;
+  const linhaDre = (rot, k, forte) => `<tr><td class="${forte ? "forte" : ""}">${rot}</td>${dre.map((m) => `<td class="n ${forte ? "forte" : ""} ${m10(m.mes) === sel ? "mes-c" : ""}" style="${+m[k] < 0 ? "color:var(--atr-ink)" : ""}">${brlK(+m[k])}</td>`).join("")}</tr>`;
   return `
     <h2 class="h-sec" style="margin:28px 0 4px;font-size:22px;font-weight:800">Conta Azul</h2>
     <p style="margin:0 0 12px;color:var(--ink2)">Cópia sincronizada do Conta Azul, com a classificação de DRE feita pela Cristina. Última cópia: ${quando(ca.sync)}.</p>
     <div class="kpis">
-      ${kpiM("Resultado líquido", brl(ult.resultado_liquido), `${comp(ult.mes)} · receita bruta ${brl(ult.receita_bruta)}`, +ult.resultado_liquido < 0 ? "atr" : "ok")}
+      ${kpiM("Resultado líquido", brl(ult.resultado_liquido), `${comp(sel)}${aberto(sel) ? ", parcial" : ""} · receita bruta ${brl(ult.receita_bruta)}`, +ult.resultado_liquido < 0 ? "atr" : "ok")}
       ${kpiM("Ponto de equilíbrio", brl(pe.ponto_equilibrio_receita), `${n1(pe.ponto_equilibrio_clientes)} clientes de ticket médio · margem de segurança ${pe.margem_seguranca == null ? "—" : n1(pe.margem_seguranca * 100) + "%"}`)}
       ${kpiM("Vencido no Conta Azul", brl(somaInad), `${(ca.quem_deve || []).length} clientes com valor vencido`, somaInad > 0 ? "atr" : "ok")}
       ${kpiM("DAS em aberto", das.periodos_em_aberto ? brl(das.principal_em_aberto) : "Nenhum", das.periodos_em_aberto ? `${das.periodos_em_aberto} períodos · de ${comp(das.primeiro_pa)} a ${comp(das.ultimo_pa)}` : "Simples Nacional em dia", das.periodos_em_aberto ? "atr" : "ok")}
     </div>
-    <section class="card" style="margin-bottom:16px"><div class="sec-h"><div><h2>Resultado por mês</h2><p>DRE dos meses fechados, das fórmulas sobre a cópia do Conta Azul. "A classificar" é lançamento sem categoria de DRE.</p></div></div>
-      <div class="tbw"><table class="tb"><thead><tr><th></th>${dre.map((m) => `<th class="n">${esc(comp(m.mes))}</th>`).join("")}</tr></thead><tbody>
+    <section class="card" style="margin-bottom:16px"><div class="sec-h"><div><h2>Resultado por mês</h2><p>DRE mês a mês, com o mês atual ainda parcial, das fórmulas sobre a cópia do Conta Azul. "A classificar" é lançamento sem categoria de DRE.</p></div></div>
+      <div class="tbw"><table class="tb"><thead><tr><th></th>${dre.map((m) => `<th class="n ${m10(m.mes) === sel ? "mes-c" : ""}">${esc(comp(m.mes))}${aberto(m.mes) ? " (parcial)" : ""}</th>`).join("")}</tr></thead><tbody>
         ${linhaDre("Receita bruta", "receita_bruta", true)}${linhaDre("Impostos", "impostos")}${linhaDre("Receita líquida", "receita_liquida")}${linhaDre("Custos variáveis", "custos_variaveis")}${linhaDre("Margem de contribuição", "margem_contribuicao", true)}${linhaDre("Custos fixos", "custos_fixos")}${linhaDre("Resultado operacional", "resultado_operacional", true)}${linhaDre("Não operacional", "nao_operacional")}${linhaDre("Resultado líquido", "resultado_liquido", true)}${linhaDre("A classificar", "pendente_classificar")}
       </tbody></table></div></section>
     <div class="grade">
@@ -694,7 +720,11 @@ async function telaFechamento() {
 async function telaMargem() {
   cabecalho("Margem", "Resultado por grupo econômico com custo-hora de cada departamento");
   carregandoView();
-  let d, cm; try { [d, cm] = await Promise.all([rpcMod("app_mod_margem"), rpcMod("app_mod_margem_comum").catch(() => null)]); } catch (e) { return erroView(e); }
+  const pm = st.margemMes ? { p_mes: st.margemMes } : {};
+  let d, cm; try { [d, cm] = await Promise.all([rpcMod("app_mod_margem", pm), rpcMod("app_mod_margem_comum", pm).catch(() => null)]); } catch (e) { return erroView(e); }
+  if (st.view !== "margem") return;
+  const mi = d.meses || [], meses = mi.map((x) => m10(x.mes)), ultMes = meses[meses.length - 1], sel = m10(d.resumo?.competencia_horas), inc = mi.find((x) => m10(x.mes) === sel)?.incompletos || [];
+  const semHoras = meses.includes(mesAtual()) ? [] : [mesAtual()];
   const r = d.resumo || {}; const pc = d.parametros_custo || {};
   // custo comum aberto por natureza (estrutura, gestão, horas internas); aquisição fica fora da margem
   const cItens = (cm?.itens || []).filter((i) => i.natureza === "comum"), aItens = (cm?.itens || []).filter((i) => i.natureza === "aquisicao");
@@ -704,7 +734,7 @@ async function telaMargem() {
   const abertos = st.margemAbertos || (st.margemAbertos = new Set());
   const modo = st.margemModo || (st.margemModo = "grupo");
   let cnpjs = [];
-  if (modo === "cnpj") { try { cnpjs = await rpcMod("app_mod_margem_cnpj"); } catch (e) { return erroView(e); } }
+  if (modo === "cnpj") { try { cnpjs = await rpcMod("app_mod_margem_cnpj", pm); } catch (e) { return erroView(e); } }
   const gs = d.grupos.filter((x) => casa(x, ["grupo", "status"]) || (x.unidades || []).some((u) => casa(u, ["sigla", "cliente"])));
   const comHoras = d.grupos.filter((x) => x.resultado != null);
   const res = comHoras.reduce((a, x) => a + +x.resultado, 0), neg = comHoras.filter((x) => x.resultado < 0);
@@ -744,6 +774,9 @@ async function telaMargem() {
     return { rot: x.grupo, partes, extra, total: +x.custo_total, marcador: +x.receita_liquida, valor: `<span class="${x.resultado < 0 ? "t-atr" : ""}">${kbrl(x.resultado)}</span>`, valor2: `margem ${n0(x.margem_pct)}%`, attr: `data-mgg="${esc(x.grupo)}"` };
   });
   $("#view").innerHTML = `
+    ${barraMes(meses, sel, "As horas são do mês escolhido. Honorários e custos da equipe são os do cadastro atual.", semHoras)}
+    ${semHoras.length && sel === ultMes ? `<div class="agora"><span class="ag-r">Atenção</span><span><b>${comp(mesAtual())}</b> ainda não tem horas no banco. A tela abre no último mês carregado, <b>${comp(ultMes)}</b>, e passa sozinha para o mês atual quando o relatório de produtividade do G-Click for carregado.</span></div>` : ""}
+    ${inc.length ? `<div class="agora"><span class="ag-r">Incompleto</span><span>Em ${comp(sel)} faltam horas no fim do mês: ${inc.map((x) => `<b>${esc(x.nome)}</b> só até ${dm(x.ate)}`).join(", ")}. A divisão do custo entre clientes pode mudar.</span></div>` : ""}
     <section class="card" style="margin-bottom:16px"><div class="hero">
       <div class="hero-n"><span class="rot">Resultado da operação · ${comp(r.competencia_horas)}</span>
         <span class="num ${resOp < 0 ? "t-atr" : ""}">${kbrl(resOp)}</span>
@@ -781,6 +814,7 @@ async function telaMargem() {
     <div style="color:var(--ink3);font-size:12.5px;margin:10px 4px">Custo inclui tributos (Simples/DAS sobre a nota, decisão de 21/11/2026), pró-labore da Cris e remuneração do Jean (decisão de 19/11/2026), encargos reais (FGTS e INSS), benefícios, provisão de 13º e férias, estrutura (sistemas, ocupação, CRC, mentoria em 12 meses). A margem é medida sobre o honorário cheio. Aquisição de clientes e despesas pessoais dos sócios ficam fora. Horas em clientes sem contrato ativo não entram em nenhum grupo.</div>
     ${linhaAgora(neg.length ? `Renegociar os <b>${neg.length}</b> grupos no prejuízo — começar por <b>${esc([...neg].sort((a, b) => a.resultado - b.resultado)[0].grupo)}</b>, com o relatório de custo pronto no botão ao lado da situação.` : "Nenhum grupo no prejuízo nesta competência.")}`;
   $$("tr.gr").forEach((t) => (t.onclick = () => { const g = t.dataset.g; abertos.has(g) ? abertos.delete(g) : abertos.add(g); telaMargem(); }));
+  ligaMes(meses, sel, (m) => { st.margemMes = m === ultMes ? null : m; telaMargem(); });
   $$("[data-seg=mg]").forEach((b) => (b.onclick = () => { st.margemModo = b.dataset.k; telaMargem(); }));
   ligaIr($("#view"));
   { const pl = document.createElement("div"); pl.id = "placar"; $("#view").appendChild(pl); blocoPlacar(pl); } // placar do Utarget Brain (24/11/2026)
@@ -794,7 +828,7 @@ async function telaMargem() {
     if (!w) return toast("Libere pop-ups para abrir o relatório");
     w.document.write('<p style="font:16px Montserrat,Arial,sans-serif;padding:32px">Gerando o relatório…</p>');
     const [tipo, id] = [b.dataset.rel, b.dataset.id];
-    try { const d = await rpcMod("app_mod_margem_detalhe", { p_grupo: tipo === "g" ? id : null, p_entidade: tipo === "e" ? id : null }, true); relatorioCliente(d, { margem: true, janela: w }); }
+    try { const d = await rpcMod("app_mod_margem_detalhe", { p_grupo: tipo === "g" ? id : null, p_entidade: tipo === "e" ? id : null, ...(st.margemMes ? { p_mes: st.margemMes } : {}) }, true); relatorioCliente(d, { margem: true, janela: w }); }
     catch (err) { w.close(); toast(err.message); }
   }));
 }
@@ -804,7 +838,7 @@ const botaoRel = (tipo, id) => (st.eu?.papel === "admin" ? `<button class="rel-b
 // análise de rentabilidade (gaveta) de um grupo ou de um CNPJ
 async function analiseMargem(args) {
   const g = gaveta(`<div class="gh"><button class="ib gx" aria-label="Fechar">${I.x}</button><div class="ey">Análise de rentabilidade</div><h3>Carregando…</h3></div><div class="gb"><div class="sk" style="height:420px"></div></div>`);
-  let d; try { d = await rpcMod("app_mod_margem_detalhe", { p_grupo: args.p_grupo || null, p_entidade: args.p_entidade || null }, true); } catch (e) { $(".gb", g).innerHTML = `<div class="vazio-g">${esc(e.message)}</div>`; return; }
+  let d; try { d = await rpcMod("app_mod_margem_detalhe", { p_grupo: args.p_grupo || null, p_entidade: args.p_entidade || null, ...(st.view === "margem" && st.margemMes ? { p_mes: st.margemMes } : {}) }, true); } catch (e) { $(".gb", g).innerHTML = `<div class="vazio-g">${esc(e.message)}</div>`; return; }
   const r = d.resultado || {}, s = d.sinais || {};
   const bloco = (tit, html) => `<div class="bloco"><h4>${tit}</h4>${html}</div>`;
   const kv = (rot, v, cls) => `<div class="am-k"><span>${rot}</span><b class="${cls || ""}">${v}</b></div>`;
