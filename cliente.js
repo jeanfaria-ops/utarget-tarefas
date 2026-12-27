@@ -1,4 +1,4 @@
-// Cockpit Utarget — Carteira, horas e resultado por cliente (só diretoria; a trava é do banco, RPCs app_cart_horas e app_cart_cliente): onde vão as horas, o que chama atenção e dois documentos em Word.
+// Cockpit Utarget — Carteira, horas e resultado por cliente (diretoria e gestão; a trava é do banco, RPCs app_cart_horas e app_cart_cliente): onde vão as horas, o que chama atenção e dois documentos em Word.
 // Relatório para o cliente: sem custo, margem nem nome de quem trabalhou. Pauta da equipe: sem honorário nem resultado. Um cliente por documento.
 const CC = { p: null, d: null, doc: null };
 const ccMd = (d) => +d.p.h || 0; // média por mês, nos meses com horas da Margem
@@ -52,8 +52,9 @@ async function ccAbre(p) {
     ${pts.length ? pcSec("O que chama atenção", ccPer(d), `<ul class="pc-ul">${pts.map((x) => `<li><div class="pc-m"><strong>${esc(x[0])}</strong><span>${esc(x[1])}</span></div></li>`).join("")}</ul>`, { cobre: 1 }) : ""}
     ${tot ? pcCol([pcSec("Por área", "", br(d.deps, (x) => esc(x.d)))], [pcSec("Por pessoa", "", br(d.pessoas, (x) => esc(pcNomeCli(x.u).split(" ")[0])))]) + pcSec("Por tarefa", ccPer(d), `<div class="pc-tw"><table class="pc-tb"><thead><tr><th>Tarefa</th><th class="n">Vezes</th><th class="n">Horas</th><th class="n">Por vez</th><th class="n">Nos outros</th></tr></thead><tbody>${d.tipos.slice(0, 12).map((x) => `<tr><td>${esc(ccT(x.t))}</td><td class="n">${x.n}</td><td class="n">${n1(x.h)}</td><td class="n">${pcMin((60 * x.h) / x.n)}</td><td class="n">${+x.ne >= 3 ? pcMin(60 * x.med) : "—"}</td></tr>`).join("")}</tbody></table></div><p class="pc-nt">"Nos outros" é o tempo do meio entre os demais clientes, quando há pelo menos três com a mesma tarefa.</p>`) : ""}
     <p class="pc-nt">Horas do G-Click, as mesmas da tela Margem. As da direção podem faltar, porque nem sempre viram tarefa.${rj.length ? ` Já há reajuste planejado: ${rj.map((c) => `${laR(c.v)} para ${laR(c.rv)}${c.ra ? ` em ${dmy(c.ra)}` : ""}`).join("; ")}.` : ""}</p></div>`;
-  g.insertAdjacentHTML("beforeend", '<div class="gf"><button class="btn p" id="cc-c">Relatório para o cliente</button><button class="btn s" id="cc-e">Pauta para a equipe</button></div>');
-  g.querySelector("#cc-c").onclick = () => ccDoc("cliente"); g.querySelector("#cc-e").onclick = () => ccDoc("equipe");
+  const adm = st.eu?.papel === "admin"; // proposta de valor ao cliente é da diretoria
+  g.insertAdjacentHTML("beforeend", `<div class="gf">${adm ? '<button class="btn p" id="cc-c">Relatório para o cliente</button>' : ""}<button class="btn ${adm ? "s" : "p"}" id="cc-e">Pauta para a equipe</button></div>`);
+  if (adm) g.querySelector("#cc-c").onclick = () => ccDoc("cliente"); g.querySelector("#cc-e").onclick = () => ccDoc("equipe");
 }
 
 // ---------- Documentos ----------
