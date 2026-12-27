@@ -176,6 +176,10 @@ async function telaInicio() {
   const gSem = { feitas: null, multa: null }; // progresso da semana no G-Click (efeito Zeigarnik)
   const pulso = (cod, n, sub, cls) => { const b = $(`#pl-${cod}`); if (b) { $(".pn", b).className = "pn " + (cls ? "t-" + cls : ""); $(".pn", b).textContent = n; $("small", b).textContent = sub; b.classList.toggle("pl-zero", !cls && (n === 0 || n === "—")); } };
   const fontes = {
+    // Gestão: alertas do G-Click que ninguém pegou (Jean, 26/12/2026). Vai sempre no topo; o detalhe fica em Meu painel, aba Equipe.
+    ...(alVe() ? { minhas: async () => { const d = await rpcMod("app_alertas_parados"), n = d.l.filter((x) => alSem(x) || (d.decide && x.s === "cancelar")).length;
+      pulso("minhas", n, `${plural(n, "alerta parado pede", "alertas parados pedem")} decisão`, n ? "atr" : "");
+      if (n) itens.push({ topo: 1, sev: 0, mod: "Alertas", tit: `${plural(n, "alerta parado", "alertas parados")} no G-Click`, ctx: "Definir quem cuida e o prazo, ou pedir cancelamento", acao: () => { TA.g = ""; irPara("minhas"); } }); } } : {}),
     gclick: async () => { const d = await rpcMod("app_mod_gclick"); const ab = d.tarefas.filter((t) => t.ab && t.minha);
       const atr = ab.filter((t) => t.venc && t.venc < hoje), v7 = ab.filter((t) => t.venc && t.venc >= hoje && diff(t.venc, hoje) <= 7);
       const vai = (chip) => () => { st.escopo = "minhas"; ls.set("escopo", "minhas"); st.fg = { ...(st.fg || { dep: "", resp: "", cli: "", cat: "todas", lim: 40 }), chip, dep: "", resp: "", cli: "" }; casca(); irPara("gclick"); };
@@ -233,7 +237,7 @@ async function telaInicio() {
   const grupos = new Map(); itens.forEach((it, i) => { const k = it.mod === "Atendimento" ? "u" + i : it.mod + "|" + it.tit; (grupos.get(k) || grupos.set(k, []).get(k)).push(it); });
   itens = [...grupos.values()].map((g) => g.length === 1 ? g[0] : { sev: Math.min(...g.map((x) => x.sev)), mod: g[0].mod, tit: `${g[0].tit} · ${g.length} casos`,
     ctx: [...new Set(g.map((x) => String(x.ctx || "").split(" · ")[0]))].join(", "), acao: MODV[g[0].mod] ? () => irPara(MODV[g[0].mod]) : g[0].acao });
-  itens.sort((a, b) => a.sev - b.sev);
+  itens.sort((a, b) => (b.topo || 0) - (a.topo || 0) || a.sev - b.sev);
   const graves = itens.filter((i) => i.sev <= 1).length;
   $("#ini-frase").innerHTML = (gSem.multa ? `<b style="color:var(--atr-ink)">${plural(gSem.multa, "tarefa gera", "tarefas geram")} multa</b> se ficarem paradas esta semana. ` : "")
     + (itens.length ? `<b>${plural(itens.length, "ponto pede", "pontos pedem")}</b> sua atenção${graves ? `, <b>${graves}</b> ${graves === 1 ? "grave" : "graves"}` : ""}.` : "Nada pedindo atenção agora.")

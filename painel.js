@@ -1,5 +1,5 @@
 // Cockpit Utarget — Painel do colaborador (espelho do G-Click, com o que cada pessoa faz hoje).
-// RPCs: app_car_lista (carreira.js), app_tar_ficha, app_tar_painel, app_tar_fin, app_tar_estado, app_fin_paguei, app_pops, app_pop. Quem vê quem é decidido no banco (esquema equipe).
+// RPCs: app_car_lista (carreira.js), app_tar_ficha, app_tar_painel, app_tar_fin, app_tar_estado, app_fin_paguei, app_pops, app_pop, app_alertas_parados, app_alerta_tratar. Quem vê quem é decidido no banco (esquema equipe).
 // Nenhum nome, cliente ou regra de pessoa fica neste arquivo: tudo vem da ficha. A baixa oficial continua no G-Click.
 const GCLICK = "https://app.gclick.com.br";
 const lcCampo = (id, rot, tipo = "text", v = "", ex = "") => `<label class="pt-c"><span>${rot}</span><input class="inp" id="${id}" type="${tipo}" value="${esc(v)}" ${ex}></label>`;
@@ -173,10 +173,36 @@ function pcLiga() {
   if ($("#pd-ok")) $("#pd-ok").onclick = async (ev) => { const b = ev.currentTarget, t = $("#pd-t").value.trim(); if (!t) return toast("Escreva o que precisa ser decidido"); b.disabled = true; const p = $("#pd-p").value; if (await rcEnvia(p, t)) { toast(`Pedido enviado para ${eqN(p)}.`); re(); } else b.disabled = false; };
 }
 
+// ---------- Alertas parados do G-Click (gestão e diretoria) ----------
+// RPCs: app_alertas_parados, app_alerta_tratar. Registra quem cuida; não altera o G-Click.
+let AL = null;
+const alVe = () => ["admin", "lider"].includes(st.eu?.papel), alSem = (x) => !x.s || (x.s === "resp" && x.prazo < hojeISO()), alPede = () => (AL?.l || []).filter((x) => alSem(x) || (x.s === "cancelar" && AL.decide)).length;
+function pcBAlertas() {
+  if (!AL) return ""; if (AL.erro) return pcSec("Alertas parados do G-Click", "", `<p class="pc-vz">Não abriu: ${esc(AL.erro)}</p>`, { cobre: 1 });
+  const h = hojeISO(), sem = AL.l.filter(alSem), can = AL.l.filter((x) => x.s === "cancelar"), com = AL.l.filter((x) => x.s === "resp" && x.prazo >= h).sort((a, b) => a.prazo.localeCompare(b.prazo));
+  const li = (x, bt, tag) => `<li><div class="pc-m"><strong>${esc(x.titulo)}</strong><span>${esc(x.detalhe || "")}</span><span>Tarefa ${esc(x.tarefa)} no G-Click, há ${plural(x.dias, "dia", "dias")}</span>${x.s === "resp" ? `<span class="pc-tv">Com ${esc(x.nome)}, até ${dm(x.prazo)}</span>` : ""}${x.motivo ? `<span class="pc-tv">${esc(x.motivo)}</span>` : ""}<div class="pc-b">${bt}</div></div>${tag}</li>`;
+  const b = (a, x, t, c = "") => `<button data-al="${a}" data-ak="${esc(x.chave)}" class="${c}">${t}</button>`, ul = (l, f) => `<ul class="pc-ul">${l.map(f).join("")}</ul>`;
+  return pcSec("Alertas parados do G-Click", "todo alerta precisa de alguém cuidando", `${sem.length ? `<h3>Sem ninguém cuidando (${sem.length})</h3>${ul(sem, (x) => li(x, b("resp", x, "Definir quem cuida", "on") + b("cancelar", x, "Pedir cancelamento"), pcTag(x.s ? "Prazo vencido" : "Sem dono", "vm")))}` : '<p class="pc-vz">Todo alerta tem alguém cuidando.</p>'}
+    ${can.length ? `<h3>Cancelar? Espera a diretoria (${can.length})</h3>${ul(can, (x) => li(x, (AL.decide ? b("encerrado", x, "Confirmar cancelamento", "vd") : "") + b("resp", x, "Manter e definir quem cuida"), pcTag("Cancelar?", "at")))}` : ""}
+    ${com.length ? `<details class="cd-b"><summary>Com alguém cuidando (${com.length})</summary><div class="cd-c">${ul(com, (x) => li(x, b("resp", x, "Mudar"), pcTag("No prazo", "ok")))}</div></details>` : ""}<p class="pc-nt">O alerta some quando o cadastro é corrigido ou a tarefa anda no G-Click. Cancelar aqui não cancela a tarefa lá.</p>`, { cobre: 1, id: "pc-al" });
+}
+function alLiga() {
+  $$("[data-al]").forEach((b) => (b.onclick = () => {
+    const x = AL.l.find((y) => y.chave === b.dataset.ak), a = b.dataset.al, h = hojeISO();
+    const g = lcFrm("Alerta parado", x.titulo, `<p>${esc(x.detalhe || "")}</p>${a === "resp" ? `<div class="pc-fr">${lcSel("al-q", "Quem cuida", [["", "Escolha"], ...AL.pessoas.map((p) => [p.k, p.n])], x.quem || "")}${lcCampo("al-p", "Prazo", "date", x.prazo && x.prazo >= h ? x.prazo : addD(h, 7), `min="${h}"`)}</div>` : ""}${a === "encerrado" ? `<p><b>Motivo:</b> ${esc(x.motivo)}</p><p>O alerta sai do Cockpit. A tarefa ${esc(x.tarefa)} ainda precisa ser cancelada no G-Click.</p>` : `<label class="pc-c" style="margin-top:14px">${a === "resp" ? "Observação (opcional)" : "Motivo"}<textarea class="inp" id="al-m" rows="3" maxlength="1000">${esc(a === "cancelar" ? x.motivo || "" : "")}</textarea></label>`}`, `<button class="btn p" id="al-ok">${{ resp: "Salvar", cancelar: "Pedir cancelamento", encerrado: "Confirmar cancelamento" }[a]}</button>`);
+    g.querySelector("#al-ok").onclick = async (ev) => {
+      const o = ev.currentTarget, m = a === "encerrado" ? "" : lcV(g, "al-m"), q = a === "resp" ? lcV(g, "al-q") : "", p = a === "resp" ? lcV(g, "al-p") : "";
+      if (a === "resp" && !q) return toast("Escolha quem cuida"); if (a === "resp" && !p) return toast("Escolha o prazo"); if (a === "cancelar" && !m) return toast("Escreva o motivo"); o.disabled = true;
+      const { data, error } = await sb.rpc("app_alerta_tratar", { p_chave: x.chave, p_situacao: a, p_quem: q || null, p_prazo: p || null, p_motivo: m || null }); if (error) { o.disabled = false; return toast("Não gravou: " + error.message); }
+      const n = AL.pessoas.find((y) => y.k === q)?.n; limpaCacheMod(); fecharGaveta(true); toast(a !== "resp" ? (a === "cancelar" ? "Pedido enviado à diretoria." : "Alerta encerrado. Falta cancelar no G-Click.") : data?.recado === false ? `${n} ainda não vê Recados. Avise por fora.` : data?.recado ? `Salvo. ${n} recebeu um recado.` : "Salvo."); telaTarefas();
+    };
+  }));
+}
+
 // ---------- Equipe ----------
 async function pcEquipe() {
   const ks = eqCom(), kf = ks.find((k) => eqF(k).tipo === "fin"); let ds, f = { titulos: [] };
-  try { [ds, f] = await Promise.all([Promise.all(ks.map((k) => rpcMod("app_tar_painel", { p_quem: k }))), kf ? rpcMod("app_tar_fin") : f]); } catch (e) { return erroView(e); }
+  try { [ds, f, AL] = await Promise.all([Promise.all(ks.map((k) => rpcMod("app_tar_painel", { p_quem: k }))), kf ? rpcMod("app_tar_fin") : f, alVe() ? rpcMod("app_alertas_parados").catch((e) => ({ erro: e.message })) : null]); } catch (e) { return erroView(e); }
   if (st.view !== "minhas" || TA.g !== "equipe") return; ds.forEach(pcPrepara); TA.d = null;
   const h = hojeISO(), D = Object.fromEntries(ds.map((d) => [d.quem, d])), nm = (k) => esc(eqN(k)), de = (t) => ks.filter((k) => eqF(k).tipo === t), A = Object.fromEntries(ks.map((k) => [k, pcDele(D[k]).filter((t) => taSit(t, h) === "atr").sort((a, b) => a.venc.localeCompare(b.venc))]));
   const c = pcCarteira(f), pv = f.titulos.filter((t) => t.natureza === "pagar" && t.venc < h), it = [];
@@ -186,8 +212,9 @@ async function pcEquipe() {
   de("contabil").forEach((k) => { const n = pcTravadas(D[k]).length, fo = D[k].tarefas.filter((t) => t.ab && !t.sem).length - pcDele(D[k]).length; it.push(["Certificação travada", "at", n, `${plural(n, "processo de certificação ou legalização parado", "processos de certificação ou legalização parados")}.`, nm(k), k], ["Responsável no G-Click", "az", fo, `${nm(k)} consta em ${n0(fo)} tarefas de empresas que não são da carteira. Corrigir no G-Click limpa o painel.`, "Gestão", ""]); });
   if (pv.length) it.push(["Contas sem baixa", "at", pv.length, `${plural(pv.length, "conta vencida", "contas vencidas")} no Conta Azul, ${laR(laSoma(pv, "aberto"))}. Conferir com o extrato o que já foi pago.`, nm(kf), kf]);
   const l = it.filter((x) => x[2]).sort((a, b) => ["vm", "at", "az"].indexOf(a[1]) - ["vm", "at", "az"].indexOf(b[1]));
+  const na = AL && !AL.erro ? alPede() : 0;
   const cd = (k) => `<article class="pc-pe"><strong>${nm(k)}</strong><span>${esc(eqF(k).cargo || "")}</span><b class="${A[k].length ? "vm" : "ok"}">${A[k].length ? plural(A[k].length, "tarefa atrasada", "tarefas atrasadas") : "Nada atrasado"}</b><span>${D[k].aprov?.a ? `Aproveitamento de ${Math.round(D[k].aprov.a * 100)}% em ${comp(D[k].mes_tempo)}` : ""}</span><button class="btn s" data-pq="${k}">Abrir painel</button></article>`;
-  $("#view").innerHTML = `${pcTopo()}<div class="pc"><div class="pc-h"><span>${extenso(h)}</span><h1>${l.length ? plural(l.length, "ponto pede", "pontos pedem") + " ação na equipe" : "Equipe em dia: nada pede ação hoje"}</h1></div>${rcAviso()}<div class="pc-ps">${ks.map(cd).join("")}</div>${pcSec("Pedem ação", "só o que saiu do combinado", `<ul class="pc-ac">${l.map((x) => `<li>${pcTag(x[0], x[1])}<div class="pc-m"><strong>${x[3]}</strong><span>${x[4]}</span></div>${x[5] ? `<button class="pc-bt" data-pq="${x[5]}">Abrir</button>` : ""}</li>`).join("")}</ul>`)}${crEquipe()}</div>`; pcTopoLiga(); $$("[data-pc]").forEach((b) => (b.onclick = () => { TA.g = b.dataset.pc; TA.f = ""; TA.aba = "carreira"; telaTarefas(); })); rcLigaAviso(telaTarefas);
+  $("#view").innerHTML = `${pcTopo()}<div class="pc"><div class="pc-h"><span>${extenso(h)}</span><h1>${l.length + na ? plural(l.length + na, "ponto pede", "pontos pedem") + " ação na equipe" : "Equipe em dia: nada pede ação hoje"}</h1></div>${pcBAlertas()}${rcAviso()}<div class="pc-ps">${ks.map(cd).join("")}</div>${pcSec("Pedem ação", "só o que saiu do combinado", `<ul class="pc-ac">${l.map((x) => `<li>${pcTag(x[0], x[1])}<div class="pc-m"><strong>${x[3]}</strong><span>${x[4]}</span></div>${x[5] ? `<button class="pc-bt" data-pq="${x[5]}">Abrir</button>` : ""}</li>`).join("")}</ul>`)}${crEquipe()}</div>`; pcTopoLiga(); alLiga(); $$("[data-pc]").forEach((b) => (b.onclick = () => { TA.g = b.dataset.pc; TA.f = ""; TA.aba = "carreira"; telaTarefas(); })); rcLigaAviso(telaTarefas);
 }
 
 // ---------- Lista ----------
