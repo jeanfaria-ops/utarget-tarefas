@@ -85,15 +85,16 @@ async function telaPlan() {
 Object.assign(I, { planejamento: I.financeiro || I.lista });
 Object.assign(MODS, { planejamento: telaPlan });
 
-// Diretoria: Carteira e Financeiro ganham uma segunda aba. Os outros perfis continuam vendo a tela de sempre.
+// Segunda aba: Carteira para a diretoria e a gestão; Financeiro só para a diretoria. O banco confere de novo. Os outros perfis veem a tela de sempre.
 const GA = { carteira: "a", financeiro: "a" };
+const gaVe = (m) => st.eu?.papel === "admin" || (m === "carteira" && st.eu?.papel === "lider");
 function abasGestao(mod, nomes) {
-  if (st.eu?.papel !== "admin" || st.view !== mod) return;
+  if (!gaVe(mod) || st.view !== mod) return;
   $("#view").insertAdjacentHTML("afterbegin", `<div class="fe-abas" role="tablist">${nomes.map((n, i) => `<button role="tab" data-ga="${"ab"[i]}" aria-selected="${GA[mod] === "ab"[i]}">${n}</button>`).join("")}</div>`);
   $$("[data-ga]").forEach((b) => (b.onclick = () => { GA[mod] = b.dataset.ga; MODS[mod](); }));
 }
 {
-  const cart = MODS.carteira, fin = MODS.financeiro, dir = (m) => st.eu?.papel === "admin" && GA[m] === "b";
+  const cart = MODS.carteira, fin = MODS.financeiro, dir = (m) => gaVe(m) && GA[m] === "b";
   const nomes = { carteira: ["Situação", "Horas e resultado"], financeiro: ["Caixa e contas", "Saúde do escritório"] };
   MODS.carteira = async () => { if (!dir("carteira")) return cart(); await telaCartHoras(); abasGestao("carteira", nomes.carteira); };
   MODS.financeiro = async () => { if (!dir("financeiro")) { await fin(); } else { await telaFinanceiro2(); } abasGestao("financeiro", nomes.financeiro); };
