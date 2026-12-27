@@ -37,32 +37,6 @@ async function telaFinanceiro2() {
   ligaMes(meses, sel, (m) => { st.finMes = m === mesAtual() ? null : m; MODS.financeiro(); });
 }
 
-// ---------------------------------------------------------------- Carteira: resultado por cliente
-const CT = { faixa: "" };
-async function telaCarteira2() {
-  cabecalho("Carteira", "Quanto cada cliente paga, consome e deixa");
-  carregandoView(); let d; try { d = await rpcMod("app_cart_resultado"); } catch (e) { return erroView(e); }
-  if (st.view !== "carteira") return;
-  const ps = d.placar || [], fx = {}; ps.forEach((p) => { const k = p.faixa || "Sem faixa"; fx[k] = (fx[k] || 0) + 1; }); if (CT.faixa && !fx[CT.faixa]) CT.faixa = "";
-  const ls = ps.filter((p) => (!CT.faixa || (p.faixa || "Sem faixa") === CT.faixa) && casa(p, ["entidade", "situacao"]));
-  const pz = ps.filter((p) => +p.resultado < 0), sem = ps.filter((p) => !(+p.faturado > 0) && +p.horas_mes > 0);
-  const cor = { Desligar: "atr", Reajustar: "risco", Manter: "ok" };
-  $("#view").innerHTML = `<div class="kpis">
-      ${kpiM("Clientes com prejuízo", n0(pz.length), `somam ${brl(pz.reduce((a, p) => a + +p.resultado, 0))} no período`, pz.length ? "atr" : "ok")}
-      ${kpiM("Horas sem cobrança", n1(sem.reduce((a, p) => a + +p.horas_mes, 0)) + " h/mês", `em ${n0(sem.length)} entidades`, sem.length ? "risco" : "ok")}
-      ${kpiM("Vencido há mais de 30 dias", brl(ps.reduce((a, p) => a + (+p.vencido_30 || 0), 0)), `${n0(ps.filter((p) => +p.vencido_30 > 0).length)} clientes`, "risco")}
-    </div>
-    ${card("Resultado por cliente", `Período de ${dmy(d.periodo?.inicio)} a ${dmy(d.periodo?.fim)}, do pior para o melhor. Reajuste ou desligamento é decisão da diretoria.`, `<div class="fe-ch"><button class="chip" data-fx="" aria-pressed="${!CT.faixa}">Todos <b>${ps.length}</b></button>${Object.entries(fx).map(([k, n]) => `<button class="chip" data-fx="${esc(k)}" aria-pressed="${CT.faixa === k}">${esc(k)} <b>${n}</b></button>`).join("")}</div>
-      ${tabela([["Cliente"], ["Indicação"], ["Honorário", "n hm"], ["Horas/mês", "n hm"], ["R$/hora", "n hm"], ["Empata em", "n hm"], ["Resultado", "n"], ["Fechamento", "hm"]], ls.map((p) => `<tr data-ct="${esc(p.entidade)}" tabindex="0"><td class="forte fe-wrap">${esc(p.entidade)}${+p.vencido_30 > 0 ? `<div class="fe-sub" style="color:var(--atr-ink)">${brl(p.vencido_30)} vencidos</div>` : ""}</td><td>${p.faixa ? `<span class="pill ${cor[p.faixa] || "neu"}">${esc(p.faixa)}</span>` : "—"}</td><td class="n hm">${brl(p.honorario_mensal)}</td><td class="n hm">${n1(p.horas_mes)}</td><td class="n hm">${brl(p.faturado_hora)}</td><td class="n hm">${brl(p.faturado_hora_empate)}</td><td class="n" style="${neg(p.resultado)}">${brl(p.resultado)}</td><td class="hm">${p.estado ? esc((FE_ESTADO[p.estado] || [p.estado])[0]) : "—"}</td></tr>`), "Nenhum cliente com este filtro.")}`)}`;
-  $$("[data-fx]").forEach((b) => (b.onclick = () => { CT.faixa = b.dataset.fx; MODS.carteira(); }));
-  $$("[data-ct]").forEach((r) => { const ir = () => { const p = ps.find((x) => x.entidade === r.dataset.ct), ms = (d.meses || []).filter((m) => m.entidade === p.entidade);
-    gaveta(`<div class="gh"><button class="ib gx" aria-label="Fechar">${I.x}</button><div class="ey">Resultado do cliente</div><h3>${esc(p.entidade)}</h3><div class="gc">${esc(rotulo(p.situacao || ""))}</div></div><div class="gb">
-      ${p.observacao ? `<p class="fe-passo">${esc(p.observacao)}</p>` : ""}<p class="fe-passo"><b>Honorário hoje:</b> ${brl(p.honorario_mensal)}<br><b>Honorário para a meta:</b> ${brl(p.honorario_meta)}${p.reajuste_meta > 0 ? ` (reajuste de ${pc1(p.reajuste_meta)})` : ""}</p>
-      ${tabela([["Mês"], ["Horas", "n"], ["Além do padrão", "n"], ["Faturado", "n"], ["Resultado", "n"]], ms.map((m) => `${linFixa}<td>${comp(m.mes)}</td><td class="n">${n1(m.horas)}</td><td class="n">${n1(m.horas_excesso)}</td><td class="n">${brl(m.faturado)}</td><td class="n" style="${neg(m.resultado_real)}">${brl(m.resultado_real)}</td></tr>`), "Sem horas no período.")}
-      ${p.estado ? `<p class="fe-passo" style="margin-top:18px"><b>Fechamento:</b> ${n0(p.propostas_a_aprovar)} propostas a decidir, ${n0(p.pend_cliente)} itens com o cliente, ${n0(p.pend_equipe)} com a equipe.</p>` : ""}</div>`); };
-    r.onclick = ir; r.onkeydown = (e) => { if (e.key === "Enter") ir(); }; });
-}
-
 // ---------------------------------------------------------------- Planejamento tributário 2027
 // Regras: Simples Anexo III (faixas iguais em 2027/2028); CBS 10,4% + IBS 0,1% em 2027 (Res. SF 61/2026 e LC 214/2025), por fora do preço e sem ISS na base;
 // redução de 30% do art. 127 da LC 214/2025 só se a sociedade cumprir os requisitos; ISS de SP 5% fora do Simples.
@@ -120,7 +94,7 @@ function abasGestao(mod, nomes) {
 }
 {
   const cart = MODS.carteira, fin = MODS.financeiro, dir = (m) => st.eu?.papel === "admin" && GA[m] === "b";
-  const nomes = { carteira: ["Situação", "Resultado por cliente"], financeiro: ["Caixa e contas", "Saúde do escritório"] };
-  MODS.carteira = async () => { if (!dir("carteira")) return cart(); await telaCarteira2(); abasGestao("carteira", nomes.carteira); };
+  const nomes = { carteira: ["Situação", "Horas e resultado"], financeiro: ["Caixa e contas", "Saúde do escritório"] };
+  MODS.carteira = async () => { if (!dir("carteira")) return cart(); await telaCartHoras(); abasGestao("carteira", nomes.carteira); };
   MODS.financeiro = async () => { if (!dir("financeiro")) { await fin(); } else { await telaFinanceiro2(); } abasGestao("financeiro", nomes.financeiro); };
 }

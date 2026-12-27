@@ -301,7 +301,7 @@ async function telaCarteira() {
     $$("[data-fc]").forEach((b) => (b.onclick = () => { f.chip = b.dataset.fc; pinta(); }));
     $$("[data-seg=cseg]").forEach((b) => (b.onclick = () => { f.seg = b.dataset.k; f.chip = "todas"; pinta(); }));
     ligaIr($("#view"));
-    abasGestao("carteira", ["Situação", "Resultado por cliente"]); // só diretoria (gestao.js)
+    abasGestao("carteira", ["Situação", "Horas e resultado"]); // só diretoria (gestao.js)
   };
   pinta();
 }
@@ -642,19 +642,6 @@ function blocoContaAzul(ca, sel) {
     </div>`;
 }
 
-// ---------------------------------------------------------------- placar de clientes (Margem), vindo do Utarget Brain
-const FAIXA_COR = { Desligar: "atr", Reajustar: "risco", Manter: "ok" };
-async function blocoPlacar(alvo) {
-  let d; try { d = await rpcMod("app_mod_placar"); } catch (e) { alvo.innerHTML = ""; return; }
-  const p = d.placar || [], per = d.periodo || {};
-  const cont = (f) => p.filter((x) => x.faixa === f).length;
-  alvo.innerHTML = `
-    <h2 style="margin:28px 0 4px;font-size:22px;font-weight:800">Placar de clientes</h2>
-    <p style="margin:0 0 12px;color:var(--ink2)">Resultado de cada cliente${per.inicio ? ` de ${dmy(per.inicio)} a ${dmy(per.fim)}` : ""}: faturado do Conta Azul contra horas e custo cheio. <b>${cont("Desligar")}</b> para desligar, <b>${cont("Reajustar")}</b> para reajustar, <b>${cont("Manter")}</b> para manter. Decisão de reajuste ou desligamento é da diretoria.</p>
-    <section class="card">${tabela([["Cliente"], ["Faixa"], ["Honorário/mês", "n hm"], ["Horas/mês", "n hm"], ["Faturado/hora", "n hm"], ["Empate/hora", "n hm"], ["Resultado", "n"], ["Reajuste p/ meta", "n hm"]],
-      p.map((x) => `<tr style="cursor:default"><td class="forte">${esc(x.entidade)}${x.observacao ? `<div style="color:var(--ink3);font-size:12px;font-weight:400">${esc(x.observacao)}</div>` : ""}</td><td>${x.faixa ? `<span class="pill ${FAIXA_COR[x.faixa] || "neu"}">${esc(x.faixa)}</span>` : "—"}</td><td class="n hm">${brl(x.honorario_mensal)}</td><td class="n hm">${n1(x.horas_mes)}</td><td class="n hm">${brl(x.faturado_hora)}</td><td class="n hm">${brl(x.faturado_hora_empate)}</td><td class="n" style="${+x.resultado < 0 ? "color:var(--atr-ink)" : ""}">${brl(x.resultado)}</td><td class="n hm">${x.reajuste_meta == null ? "—" : "+" + n1(x.reajuste_meta * 100) + "%"}</td></tr>`))}</section>`;
-}
-
 // ---------------------------------------------------------------- EQUIPE (capacidade, horas, custo, ponto, competição) · só diretoria
 async function telaEquipe() {
   cabecalho("Equipe", "Capacidade por área, horas, custo, ponto e competição · dado pessoal e salarial, só diretoria");
@@ -817,7 +804,6 @@ async function telaMargem() {
   ligaMes(meses, sel, (m) => { st.margemMes = m === ultMes ? null : m; telaMargem(); });
   $$("[data-seg=mg]").forEach((b) => (b.onclick = () => { st.margemModo = b.dataset.k; telaMargem(); }));
   ligaIr($("#view"));
-  { const pl = document.createElement("div"); pl.id = "placar"; $("#view").appendChild(pl); blocoPlacar(pl); } // placar do Utarget Brain (24/11/2026)
   $$("[data-mgg]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); analiseMargem({ p_grupo: b.dataset.mgg }); }));
   $$("[data-pt]").forEach((b) => (b.onclick = () => analiseMargem({ p_grupo: b.dataset.pt })));
   ligaTips($("#view"));
@@ -832,8 +818,8 @@ async function telaMargem() {
     catch (err) { w.close(); toast(err.message); }
   }));
 }
-// Botão do relatório de custo ao cliente, ao lado da situação (só diretoria; regra de 19/11/2026)
-const botaoRel = (tipo, id) => (st.eu?.papel === "admin" ? `<button class="rel-b" data-rel="${tipo}" data-id="${esc(String(id))}" title="Relatório de custo e margem para o cliente (PDF)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>Relatório</button>` : "");
+// PDF de custo e margem, ao lado da situação (só diretoria). Uso interno desde 27/12/2026; o relatório que vai ao cliente fica em cliente.js
+const botaoRel = (tipo, id) => (st.eu?.papel === "admin" ? `<button class="rel-b" data-rel="${tipo}" data-id="${esc(String(id))}" title="Custo e margem em PDF, só para uso interno"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>Interno</button>` : "");
 
 // análise de rentabilidade (gaveta) de um grupo ou de um CNPJ
 async function analiseMargem(args) {
@@ -861,16 +847,17 @@ async function analiseMargem(args) {
       <div style="font-size:12px;color:var(--ink3);margin-top:6px">Unidades sem horas costumam ter o trabalho lançado na matriz; o resultado que vale é o do grupo.</div>`) : "") +
     bloco("Sinais de atendimento (90 dias)", `<div class="am-g">${kv("Atendimentos WhatsApp", n0(s.tickets_90d))}${kv("Mensagens da Utarget", n0(s.msgs_utarget_90d))}${kv("1ª resposta (mediana)", s.resp_mediana_min == null ? "—" : n0(s.resp_mediana_min) + " min")}${kv("Tarefas abertas no G-Click", n0(s.gc_abertas))}${kv("Atrasadas", n0(s.gc_atrasadas), s.gc_atrasadas ? "t-atr" : "")}${kv("Entregues com atraso", n0(s.gc_entregues_atraso_90d))}</div>`);
   $(".gf", g)?.remove();
-  g.insertAdjacentHTML("beforeend", `<div class="gf" style="flex-wrap:wrap">${st.eu.papel === "admin" ? `<button class="btn s" id="am-pdf" title="Só Jean ou Cris enviam ao cliente">Relatório de custo para o cliente (PDF)</button>` : ""}${!grupo && d.entidade_id ? `<button class="btn s" id="am-ficha">Abrir ficha da entidade</button>` : ""}${!grupo && d.cnpjs?.[0]?.grupo && d.cnpjs[0].grupo !== d.nome ? `<button class="btn s" id="am-grupo">Ver o grupo ${esc(d.cnpjs[0].grupo)}</button>` : ""}<button class="btn p" id="am-ok">Fechar</button></div>`);
+  g.insertAdjacentHTML("beforeend", `<div class="gf" style="flex-wrap:wrap">${st.eu.papel === "admin" ? `<button class="btn s" id="am-pdf" title="Mostra custo e margem: não enviar ao cliente">Custo e margem (PDF interno)</button>` : ""}${grupo && st.eu.papel === "admin" ? `<button class="btn s" id="am-h">Onde vão as horas</button>` : ""}${!grupo && d.entidade_id ? `<button class="btn s" id="am-ficha">Abrir ficha da entidade</button>` : ""}${!grupo && d.cnpjs?.[0]?.grupo && d.cnpjs[0].grupo !== d.nome ? `<button class="btn s" id="am-grupo">Ver o grupo ${esc(d.cnpjs[0].grupo)}</button>` : ""}<button class="btn p" id="am-ok">Fechar</button></div>`);
   $("#am-ok", g).onclick = () => fecharGaveta();
   if ($("#am-pdf", g)) $("#am-pdf", g).onclick = () => relatorioCliente(d, { margem: true }); // regra 20/11/2026: custo, valor do serviço e margem atual
+  if ($("#am-h", g)) $("#am-h", g).onclick = () => { fecharGaveta(true); ccAbre(d.nome); }; // cliente.js
   if ($("#am-ficha", g)) $("#am-ficha", g).onclick = () => fichaEntidade(d.entidade_id);
   if ($("#am-grupo", g)) $("#am-grupo", g).onclick = () => analiseMargem({ p_grupo: d.cnpjs[0].grupo });
   $$("[data-amc]", g).forEach((t) => (t.onclick = () => analiseMargem({ p_entidade: t.dataset.amc })));
 }
 
 
-// relatório imprimível para o cliente (marca Utarget, A4)
+// PDF interno de custo e margem (A4)
 function relatorioCliente(d, { margem = true, janela = null } = {}) { // margem atual entra no PDF desde 20/11/2026 (Jean)
   const r = d.resultado || {}, s = d.sinais || {}, grupo = d.tipo === "grupo";
   const hojeBR = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "long", year: "numeric" });
@@ -966,7 +953,7 @@ th{text-transform:none;letter-spacing:0;font-size:9.5px;color:var(--ink);border-
 <div class="acoes"><button onclick="print()">Salvar em PDF / imprimir</button><button class="s" onclick="window.close()">Fechar</button></div>
 <div class="pg">
   <div class="bar-top"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, "")}logo-claro.svg" alt="Utarget Contabilidade & Assessoria"><div class="dt">Emitido em ${hojeBR}<br>Competência: ${mesRef}</div></div>
-  <h1>Relatório de consumo de serviços<br><span>${esc(d.nome)}</span></h1>
+  <h1>Uso interno: relatório de consumo de serviços<br><span>${esc(d.nome)}</span></h1>
   <p class="sub">${grupo ? `${lista.length} empresas do grupo atendidas pela Utarget` : esc(lista[0]?.nome || "")}${!grupo && lista[0]?.cnpj ? " · CNPJ " + cnpjFmt(lista[0].cnpj) : ""}</p>
   <div class="kp">
     <div class="k"><div class="r">Honorário mensal</div><div class="v">${R(r.honorario)}</div><div class="s">${grupo ? "soma das empresas" : "contrato vigente"}</div></div>
